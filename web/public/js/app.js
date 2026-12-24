@@ -22,16 +22,19 @@ let loading = false;
 let lastFocus = null;
 
 /* ---------- theme ---------- */
-function applyTheme(theme) {
+const THEME_KEY = 'reading-theme-v2'; // v2 起默认浅色柔彩主题（不复用 v1 自动写入的 dark 缓存）
+function applyTheme(theme, persist = true) {
   document.documentElement.dataset.theme = theme;
   els.themeToggle.textContent = theme === 'dark' ? '☀' : '☾';
   els.themeToggle.title = theme === 'dark' ? '切换到浅色' : '切换到深色';
-  try { localStorage.setItem('reading-theme', theme); } catch { /* ignore */ }
+  if (persist) {
+    try { localStorage.setItem(THEME_KEY, theme); } catch { /* ignore */ }
+  }
 }
 function initTheme() {
   let saved = null;
-  try { saved = localStorage.getItem('reading-theme'); } catch { /* ignore */ }
-  applyTheme(saved === 'light' || saved === 'dark' ? saved : 'dark');
+  try { saved = localStorage.getItem(THEME_KEY); } catch { /* ignore */ }
+  applyTheme(saved === 'light' || saved === 'dark' ? saved : 'light', false);
 }
 
 /* ---------- render ---------- */

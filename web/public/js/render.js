@@ -28,6 +28,14 @@ export function fmtCount(n) {
   return String(v);
 }
 
+const TAG_HUES = ['sage', 'sky', 'apricot', 'lavender', 'rose', 'teal'];
+function hueForCategory(cat) {
+  if (!cat) return 'sage';
+  let h = 0;
+  for (const ch of String(cat)) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+  return TAG_HUES[h % TAG_HUES.length];
+}
+
 function coverSrc(book) {
   if (book.coverLocal) return book.coverLocal; // 相对路径 covers/xxx.jpg，根路径与子路径托管均兼容
   if (book.cover) return book.cover;
@@ -225,7 +233,7 @@ export function renderBooks(el, books, view, animate = false) {
         </div>
         <div class="book-progress-box">${progressBlock(b)}</div>
         <div class="card-bottom">
-          <span class="category-tag">${esc(b.category || '未分类')}</span>
+          <span class="category-tag" data-hue="${hueForCategory(b.category)}">${esc(b.category || '未分类')}</span>
           ${b.recommend != null ? `<span class="recommend-tag" title="微信读书公开推荐值">推荐 ${esc(b.recommend)}%</span>` : '<span></span>'}
         </div>
       </div>
