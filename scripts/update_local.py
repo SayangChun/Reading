@@ -76,10 +76,8 @@ def main() -> None:
 
     if args.to_blog:
         import publish_to_blog  # noqa: E402
-        sys.argv = ["publish_to_blog.py"]
-        if args.blog_root:
-            sys.argv += ["--blog-root", args.blog_root]
-        publish_to_blog.main()
+        blog_dir = Path(args.blog_root).resolve() if args.blog_root else publish_to_blog.default_blog_root()
+        publish_to_blog.sync_to_blog(blog_dir, Path(__file__).resolve().parents[1] / "web" / "public")
 
     print("\n下一步：")
     print("  本地预览：cd web && npm start  （默认 http://localhost:3000）")

@@ -48,24 +48,19 @@ def verify_public_dir(public_dir: Path) -> dict:
     return ds
 
 
-def main() -> None:
-    ap = argparse.ArgumentParser(description="把脱敏阅读网站同步到博客仓库的 reading/ 目录")
-    ap.add_argument("--blog-root", default=str(default_blog_root()), help="sayangchun.github.io 本地仓库路径")
-    ap.add_argument("--src", default=str(Path(__file__).resolve().parents[1] / "web" / "public"), help="静态站点源目录")
-    args = ap.parse_args()
-
-    blog_root = Path(args.blog_root).resolve()
-    public_dir = Path(args.src).resolve()
+def sync_to_blog(blog_root: Path, public_dir: Path) -> dict:
+    """把已脱敏的 web/public/ 同步到 <blog_root>/reading/，返回公开统计信息。"""
+    blog_root = blog_root.resolve()
+    public_dir = public_dir.resolve()
     if not (blog_root / ".git").exists() and not (blog_root / "index.html").is_file():
-        raise SystemExit(f"[ERROR] 博客仓库目录不存在或不是 git 仓库：{blog_root}")
+        raise RuntimeError(f"博客仓库目录不存在或不是 git 仓库：{blog_root}")
 
     target = blog_root / "reading"
     if target.resolve() == blog_root or target.name != "reading":
-        raise SystemExit("[ERROR] 安全保护：目标目录必须是 <blog-root>/reading")
+        raise RuntimeError("安全保护：目标目录必须是 <blog-root>/reading")
 
     ds = verify_public_dir(public_dir)
 
-    # 清理旧快照目录（仅限专属的 reading/ 目录），再完整复制最新静态文件
     if target.exists():
         shutil.rmtree(target)
     shutil.copytree(public_dir, target, ignore=shutil.ignore_patterns("__pycache__", ".DS_Store", "Thumbs.db"))
@@ -73,6 +68,16 @@ def main() -> None:
     s = ds["stats"]
     print(f"[OK] 已同步脱敏网站到：{target}")
     print(f"     书目 {s['total']}（已读完 {s['finished']} / 在读 {s['reading']} / 闲置 {s['idle']}），封面 {s.get('coverCount', 0)} 张")
+    return ds
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description="把脱敏阅读网站同步到博客仓库的 reading/ 目录")
+    ap.add_argument("--blog-root", default=str(default_blog_root()), help="sayangchun.github.io 本地仓库路径")
+    ap.add_argument("--src", default=str(Path(__file__).resolve().parents[1] / "web" / "public"), help="静态站点源目录")
+    args = ap.parse_args()
+
+    ds = sync_to_blog(Path(args.blog_root), Path(args.src))
     print(f"     线上地址（推送后生效）：https://sayangchun.github.io/reading/")
 
 

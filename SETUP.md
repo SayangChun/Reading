@@ -102,7 +102,27 @@ cd web && npm test
 
 ---
 
-## GitHub Action 自动同步
+## 自动更新（默认方案：本机定时脚本 + WorkBuddy 定时自动化，无需任何 Token）
+
+已创建 WorkBuddy 定时任务「阅读书架自动同步（weread_backup → 博客 /reading）」（`automationId: e3bd2c96-f7fd-43d8-829c-2ec7c2603900`），
+**每天北京时间 10:30**（在 `weread_backup` 凌晨 02:23 云端备份之后）自动执行：
+
+```bash
+python E:/project/Reading/scripts/auto_sync_publish.py
+```
+
+`scripts/auto_sync_publish.py` 的行为保证：
+- 只从私有库 `weread_backup` `fetch` + `merge --ff-only`（直连/沙箱代理失败自动切本机 Clash `127.0.0.1:7890` + openssl）；
+- 运行 `sync_weread.run()` 强制做三道隐私防线，**自检不过直接退出（退出码 2），绝不推送任何文件**；
+- 幂等：除时间戳外内容没变时沿用旧 `generatedAt`，两个仓库都不会产生空提交；
+- Reading 仓库只暂存 `web/public/data/books.json`、`web/public/covers`、`README.md`；博客仓库只暂存 `reading/` 目录（绝不 `git add -A`，不碰博客里的本地未提交文件）；
+- 上次 commit 后 push 失败的提交会在下次自动补推；错过某次定时（电脑关机/WorkBuddy 未开）也不丢数据，下次按最新全量快照自动对齐。
+
+手动想立刻同步一次，随时运行上面那句命令（也可以直接在当前对话里说「同步阅读网站」）。前提：电脑开机且 WorkBuddy 客户端在运行；本机 git 凭据对三个仓库有访问权限。
+
+## GitHub Action 自动同步（可选云端方案，需配 Secret）
+
+> 当前默认由上面的本机定时任务负责全链路更新（含博客推送）。下面的云端 Action 目前只更新 `Reading` 仓库数据，且未配 `SOURCE_TOKEN` 时会安全跳过。
 
 `weread_backup` 是私有库，因此 GitHub Actions 跨仓库 checkout 需要令牌：
 
@@ -115,7 +135,7 @@ cd web && npm test
 **没配 `SOURCE_TOKEN` 时**：工作流打印一条 warning 后绿色跳过（不报错刷屏，也不会用空数据覆盖现有网站文件）。
 **隐私自检失败时**：工作流直接失败（红色），且**不会提交任何文件**到公开仓库。
 
-> `weread_backup` 自己的备份 Action 每周日 UTC 18:00 跑一次；本仓库同步 Action 每天 UTC 16:00 跑一次，也会在手动触发时立即同步最新备份。
+> `weread_backup` 自己的备份 Action 每天 UTC 18:23（北京时间次日 02:23）跑一次；本仓库云端同步 Action 每天 UTC 16:00 跑一次（可选，未配 Secret 自动跳过）。
 
 ---
 
@@ -139,10 +159,7 @@ git -c http.sslBackend=openssl push origin main
 - 部署在 `*.github.io` 时前端直接读取 `./data/books.json`，不请求 `/api/*`；所有资源与封面均为相对路径，兼容 `/reading/` 子路径。
 - 本机预览博客子路径效果：在 `E:/project/blog` 起任意静态服务器（如 `python -m http.server 8080`），访问 `http://localhost:8080/reading/`。
 
-## 更新线上分享链接（WorkBuddy Sites，旧入口）
+## 旧 WorkBuddy 托管入口（已废弃，不再更新）
 
-- 线上应用「阅读记录书架」对应目录是 `E:/project/Reading/web`，固定分享链接由平台保持不变。
-- 因为 WorkBuddy 托管沙箱访问 GitHub 不稳定，且源库是私有的，**线上网站直接内置发布时的脱敏快照与封面，运行时不联网抓数据**——稳定、快，也最安全。
-- 因此同步流程是：
-  1. 运行 `python scripts/update_local.py` 刷新本地 `web/`；
-  2. 在 WorkBuddy 里确认「更新线上阅读网站」重新发布一次（链接不变，内容替换为新版）。
+旧应用「阅读记录书架」（`appId: wbapp_B6khW6Vc7ovWf6AD06S9nV`，`https://wbapp-b6khw6vc7ovwf6ad06s9nv.app.workbuddy.host/`）**已废弃不再更新**，主入口统一为博客 `https://sayangchun.github.io/reading/`。
+若需让旧分享链接失效，在 WorkBuddy 桌面端「设置 → 数据管理 → 已发布应用」中找到「阅读记录书架」点击「下线 / 取消发布」即可（该入口按 `applicationId` 直接下线，不依赖已删除的旧会话）。

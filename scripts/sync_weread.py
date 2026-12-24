@@ -936,6 +936,15 @@ def run(source_dir: Path, repo_root: Path, *, offline=False, refresh_covers=Fals
 
     json_path = repo_root / "web" / "public" / "data" / "books.json"
     json_path.parent.mkdir(parents=True, exist_ok=True)
+
+    # 幂等处理：若除生成时间戳外的公开内容完全未变，沿用旧 generatedAt，避免定时任务产生空提交
+    old = jload(json_path)
+    if isinstance(old, dict) and old.get("generatedAt"):
+        cur_cmp = {k: v for k, v in dataset.items() if k != "generatedAt"}
+        old_cmp = {k: v for k, v in old.items() if k != "generatedAt"}
+        if cur_cmp == old_cmp:
+            dataset["generatedAt"] = old["generatedAt"]
+
     json_path.write_text(json.dumps(dataset, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
     readme_path = repo_root / "README.md"
