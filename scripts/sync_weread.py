@@ -1,0 +1,883 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+sync_weread.py — 只从 SayangChun/weread_backup 生成公开网站数据与 README。
+
+硬约束（写死在代码里，不提供关闭开关）：
+  1. 唯一数据源是 weread_backup 检出目录（必须含 data/shelf.json 与 data/manifest.json）。
+     绝不读取 yuedujilu 的 books.json / reviews.json / BOOK.db，也不调外部图书搜索 API。
+  2. 微信读书「私密书架」标记 secret == 1 的书整本剔除（卡片、统计计数、封面、README 均不出现）。
+  3. 字段白名单输出。绝不展示：
+     - 个人想法 / 点评 / 书评（myReviews：content、abstract、htmlContent、title 等）
+     - 划线原文（highlights.markText）与书签内容
+     - 笔记 Markdown（data/notes/*.md 根本不读）
+     - 个人评分（newRatingDetail.myRating）
+     - 个人资料（userVid、昵称、头像、签名 signature / vDesc、勋章）
+     - 阅读位置上下文摘录（progress.book.summary）
+     - 自定义书架分组名、笔记条数、分时段作息分布（preferTime）
+  4. 写出前执行「反向泄露自检」：把源库里的想法原文、划线原文、私密书名/ID、
+     个人签名与 userVid 收集成金丝雀语料，在最终 JSON 与 README 里做归一化子串扫描，
+     命中任何一条立即中止且不写入文件（报错日志绝不打印私密原文本身）。
+
+展示的数据仅限：
+  - 公开书目元数据：书名、作者、译者、出版社、出版时间、ISBN、分类、封面 URL、出版社简介、
+    微信读书公开链接、微信读书社区推荐值（newRating / 10，百分比）与推荐值标签、点评人数；
+  - 非私密阅读状态与量化指标：已读完 / 在读 / 待读、进度百分比、单本阅读时长（秒）、
+    读完日期、最近阅读日期（均按东八区 Asia/Shanghai 计算）；
+  - 聚合阅读统计：累计阅读时长、阅读天数、每日阅读时长热力图（东八区切日）、
+    月度阅读时长、一级分类阅读时长分布。
+"""
+from __future__ import annotations
+
+import argparse
+import concurrent.futures
+import datetime as dt
+import html
+import json
+import os
+import re
+import sys
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+TZ_CN = dt.timezone(dt.timedelta(hours=8))
+
+PUBLIC_REPO_URL = "https://github.com/SayangChun/Reading"
+REPO_RAW_BASE = "https://raw.githubusercontent.com/SayangChun/Reading/main"
+DEFAULT_SITE_URL = "https://wbapp-b6khw6vc7ovwf6ad06s9nv.app.workbuddy.host/?sharecode=22I7J55LD2"
+SOURCE_REPO_NAME = "SayangChun/weread_backup"
+
+# 「在读」判定阈值：进度 >= 1%，或累计阅读时长 >= 300 秒（5 分钟），或出现在微信读书「读过」集合。
+READING_MIN_SECONDS = 300
+
+# 输出中 books[*] 允许出现的全部字段（除此之外一律拒绝写出）
+ALLOWED_BOOK_KEYS = frozenset({
+    "id", "title", "author", "translator", "publisher", "publishDate", "isbn",
+    "category", "categoryFull", "cover", "coverLocal",
+    "recommend", "recommendTitle", "recommendCount",
+    "status", "progress", "readingSeconds", "finishDate", "lastReadDate",
+    "intro", "url", "onShelf",
+})
+ALLOWED_TOP_KEYS = frozenset({
+    "schema", "generatedAt", "meta", "overview", "stats", "categoryStats",
+    "years", "heatmaps", "books",
+})
+ALLOWED_STATUSES = ("已读完", "在读", "待读")
+
+STATUS_ORDER = {"在读": 0, "已读完": 1, "待读": 2}
+
+
+class PrivacyLeakError(RuntimeError):
+    """脱敏自检未通过时抛出。消息中只允许包含类别与长度，禁止包含私密原文。"""
+
+
+# ---------------------------------------------------------------------------
+# 基础工具
+# ---------------------------------------------------------------------------
+def jload(path: Path):
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return None
+    except json.JSONDecodeError as e:
+        raise SystemExit(f"[ERROR] JSON 损坏：{path.name}（{e.msg}）") from e
+
+
+def ts_date(ts) -> str | None:
+    """Unix 秒时间戳 -> 东八区 YYYY-MM-DD。"""
+    try:
+        n = int(ts)
+    except (TypeError, ValueError):
+        return None
+    if n <= 0:
+        return None
+    return dt.datetime.fromtimestamp(n, TZ_CN).strftime("%Y-%m-%d")
+
+
+def clean_str(v, max_len: int = 0) -> str:
+    if v is None:
+        return ""
+    s = html.unescape(str(v)).strip()
+    s = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", s)
+    s = re.sub(r"\s*\n\s*", "\n", s).strip() if "\n" in s else re.sub(r"[ \t]+", " ", s)
+    if max_len and len(s) > max_len:
+        s = s[: max_len - 1].rstrip() + "…"
+    return s
+
+
+def to_int(v, default=0) -> int:
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        return default
+
+
+def norm_compact(s: str) -> str:
+    """去全部空白与 HTML 标签，用于子串泄露比对（不改变输出文本本身）。"""
+    s = re.sub(r"<[^>]+>", "", s or "")
+    s = html.unescape(s)
+    return re.sub(r"\s+", "", s)
+
+
+def strip_tags(s: str) -> str:
+    return clean_str(re.sub(r"<[^>]+>", " ", s or ""), 2000)
+
+
+def safe_id(bid: str) -> str:
+    return re.sub(r"[^A-Za-z0-9_-]", "_", str(bid))
+
+
+# ---------------------------------------------------------------------------
+# 源数据读取（严格限制在 weread_backup 目录内）
+# ---------------------------------------------------------------------------
+def validate_source(source_dir: Path) -> Path:
+    data_dir = source_dir / "data"
+    required = [data_dir / "shelf.json", data_dir / "manifest.json",
+                data_dir / "readdata" / "overall.json"]
+    missing = [str(p.relative_to(source_dir)) for p in required if not p.is_file()]
+    if missing:
+        raise SystemExit(
+            f"[ERROR] 数据源不是有效的 weread_backup 检出目录：{source_dir}\n"
+            f"        缺少：{', '.join(missing)}。\n"
+            "        本仓库只从 SayangChun/weread_backup 读取数据，不接受其他来源。"
+        )
+    return data_dir
+
+
+def load_source(data_dir: Path):
+    shelf = jload(data_dir / "shelf.json") or {}
+    manifest = jload(data_dir / "manifest.json") or {}
+    overall = jload(data_dir / "readdata" / "overall.json") or {}
+
+    books_json = {}
+    books_dir = data_dir / "books"
+    if books_dir.is_dir():
+        for p in sorted(books_dir.glob("*.json")):
+            d = jload(p)
+            if isinstance(d, dict):
+                bid = str(d.get("bookId") or p.stem)
+                books_json[bid] = d
+
+    # 逐年日阅读时长（只取 dailyReadTimes，且只接受日期落在该年份内的条目）
+    daily_by_year = {}
+    for p in sorted((data_dir / "readdata").glob("annually_*.json")):
+        m = re.fullmatch(r"annually_(\d{4})", p.stem)
+        if not m:
+            continue
+        year = m.group(1)
+        d = jload(p) or {}
+        drt = d.get("dailyReadTimes") or {}
+        daymap = {}
+        for ts, sec in drt.items():
+            s = ts_date(ts)
+            seconds = to_int(sec)
+            if s and s.startswith(year + "-") and seconds > 0:
+                daymap[s] = daymap.get(s, 0) + seconds
+        daily_by_year[year] = daymap
+
+    return {
+        "shelf": shelf,
+        "manifest": manifest,
+        "overall": overall,
+        "books_json": books_json,
+        "daily_by_year": daily_by_year,
+    }
+
+
+# ---------------------------------------------------------------------------
+# 私密书架过滤与书籍集合构建
+# ---------------------------------------------------------------------------
+def collect_secret_ids(src) -> set[str]:
+    secret = set()
+    for b in (src["shelf"].get("books") or []):
+        if to_int(b.get("secret"), 0) == 1 and b.get("bookId"):
+            secret.add(str(b["bookId"]))
+    for bid, d in src["books_json"].items():
+        sh = d.get("shelf") or {}
+        if isinstance(sh, dict) and to_int(sh.get("secret"), 0) == 1:
+            secret.add(str(bid))
+    return secret
+
+
+def build_canaries(src, secret_ids: set[str]) -> dict:
+    """收集绝不许出现在公开产物里的敏感字符串（只在内存中用于比对，绝不打印）。"""
+    exact_substrings = set()   # 原文直接子串匹配（userVid、reviewId、secret bookId）
+    compact_tokens = set()     # 去空白后的连续片段匹配（想法、划线、私密书名、签名）
+
+    shelf_books = {str(b.get("bookId")): b for b in (src["shelf"].get("books") or []) if b.get("bookId")}
+    for sid in secret_ids:
+        exact_substrings.add(sid)
+        t = clean_str((shelf_books.get(sid) or {}).get("title"))
+        if t:
+            compact_tokens.add(norm_compact(t))
+
+    # 注意：想法原文/划线原文与出版社简介/书名存在合理重叠（例如用户在书评里写书名或金句），
+    # 这类内容不靠“子串碰撞”判断，而由第一层的 verify_provenance() 数据血缘校验 100% 保证不来自它们。
+    # 第二层子串扫描只放绝对不会合法出现在公开元数据里的高置信秘密：私密书名、个人签名、userVid、reviewId。
+    for bid, d in src["books_json"].items():
+        mr = (d.get("myReviews") or {}).get("reviews") or []
+        for item in mr:
+            rv = (item or {}).get("review") or {}
+            if not isinstance(rv, dict):
+                continue
+            uv = str(rv.get("userVid") or (rv.get("author") or {}).get("userVid") or "")
+            if uv and uv != "None":
+                exact_substrings.add(uv)
+            rid = str(rv.get("reviewId") or "")
+            if len(rid) >= 8:
+                exact_substrings.add(rid)
+            author = rv.get("author") or {}
+            if isinstance(author, dict):
+                for k in ("signature", "vDesc"):
+                    val = norm_compact(str(author.get(k) or ""))
+                    if len(val) >= 4:
+                        compact_tokens.add(val)
+
+    # 单本简介 intro 单独存放一份原文（去除空白后），用于区分“简介被替换/拼接”之外的意外
+    return {
+        "exact_substrings": exact_substrings,
+        "compact_tokens": compact_tokens,
+    }
+
+
+def status_of(bid: str, shelf_item: dict | None, pb: dict, finish_ids: set[str], had_ids: set[str]) -> str:
+    shelf_fin = to_int((shelf_item or {}).get("finishReading"), 0)
+    finish_ts = to_int(pb.get("finishTime"), 0)
+    if shelf_fin == 1 or finish_ts > 0 or bid in finish_ids:
+        return "已读完"
+    prog = pb.get("progress")
+    prog_n = to_int(prog, -1) if prog is not None else -1
+    rt = to_int(pb.get("readingTime"), 0)
+    if prog_n >= 1 or rt >= READING_MIN_SECONDS or bid in had_ids:
+        return "在读"
+    return "待读"
+
+
+def build_dataset(src, source_dir: Path) -> dict:
+    shelf = src["shelf"]
+    overall = src["overall"]
+    share = overall.get("shareInfo") or {}
+    secret_ids = collect_secret_ids(src)
+
+    shelf_map = {}
+    for b in (shelf.get("books") or []):
+        bid = str(b.get("bookId") or "")
+        if bid and bid not in secret_ids:
+            shelf_map[bid] = b
+
+    # 从 readdata.readLongest 提取每本书的阅读时长补充（有些已读条目 progress.book 里没有 readingTime）
+    # 只取 bookId 与 readTime 数字，绝不取 tags（如“笔记最多”“思考最多”）。
+    read_time_extra = {}
+    extra_book_meta = {}
+    for fname in ["overall.json"] + [f"annually_{y}.json" for y in src["daily_by_year"]]:
+        rd = jload(source_dir / "data" / "readdata" / fname) or {}
+        for it in (rd.get("readLongest") or []):
+            if not isinstance(it, dict):
+                continue
+            bk = it.get("book") or it.get("bookInfo") or {}
+            if not isinstance(bk, dict):
+                continue
+            bid = str(bk.get("bookId") or "")
+            if not bid or bid in secret_ids:
+                continue
+            rt = to_int(it.get("readTime"), 0)
+            if rt > read_time_extra.get(bid, 0):
+                read_time_extra[bid] = rt
+            if bk.get("title"):
+                extra_book_meta.setdefault(bid, bk)
+
+    finish_ids = {str(x) for x in (share.get("finishReadingBookIds") or [])}
+    had_ids = {str(x) for x in (share.get("hadReadingBookIds") or [])}
+
+    # 书籍全集：非私密书架书 + books/*.json 里非私密且有书目详情的书 + readLongest 里能还原公开书目的非私密书
+    universe = []
+    seen = set()
+
+    def add_bid(bid):
+        if not bid or bid in seen or bid in secret_ids:
+            return
+        seen.add(bid)
+        universe.append(bid)
+
+    for b in (shelf.get("books") or []):
+        add_bid(str(b.get("bookId") or ""))
+    for bid in sorted(src["books_json"].keys()):
+        add_bid(bid)
+    for bid, bk in extra_book_meta.items():
+        if bk.get("title"):
+            add_bid(bid)
+
+    out_books = []
+    canary_books = src["books_json"]  # 引用，不修改
+
+    for bid in universe:
+        bj = canary_books.get(bid) or {}
+        info = bj.get("info") or {}
+        if not isinstance(info, dict):
+            info = {}
+        sb = shelf_map.get(bid) or {}
+        bsh = bj.get("shelf") if isinstance(bj.get("shelf"), dict) else {}
+        extra = extra_book_meta.get(bid) or {}
+        # 合并书架摘要与 readLongest 公开书目摘要（仅公开字段：书名/作者/分类/封面/finishReading/readUpdateTime）
+        title = clean_str(info.get("title") or sb.get("title") or extra.get("title"), 200)
+        author = clean_str(info.get("author") or sb.get("author") or extra.get("author"), 120)
+        if not title:
+            continue
+
+        pb = ((bj.get("progress") or {}).get("book")) or {}
+        if not isinstance(pb, dict):
+            pb = {}
+        nb = bj.get("notebook") if isinstance(bj.get("notebook"), dict) else {}
+
+        # 如果某本书既不在非私密书架，又不在非私密 readLongest/books 中，跳过
+        # （universe 构造已保证非私密，这里再兜一道 readLongest 补入项必须有公开标题）
+
+        prog_raw = pb.get("progress")
+        if prog_raw is None and nb.get("readingProgress") is not None:
+            prog_raw = nb.get("readingProgress")
+        progress = None
+        if prog_raw is not None:
+            pv = to_int(prog_raw, -1)
+            if 0 <= pv <= 100:
+                progress = pv
+
+        reading_seconds = max(to_int(pb.get("readingTime"), 0), read_time_extra.get(bid, 0))
+        finish_ts = to_int(pb.get("finishTime"), 0)
+        st = status_of(bid, sb or bsh, {**pb, "readingTime": reading_seconds}, finish_ids, had_ids)
+        if st != "已读完":
+            finish_ts = 0
+        finish_date = ts_date(finish_ts) if finish_ts else None
+
+        # 最近阅读日期：只看 readUpdateTime（书架最近阅读时间）与 progress.updateTime，
+        # 不用 shelf.updateTime（那是书籍资料更新时间，不是阅读时间）。
+        last_ts_candidates = [
+            to_int(sb.get("readUpdateTime"), 0),
+            to_int(bsh.get("readUpdateTime"), 0),
+            to_int(pb.get("updateTime"), 0),
+        ]
+        last_ts = max([t for t in last_ts_candidates if t > 0], default=0)
+        last_read_date = ts_date(last_ts) if last_ts else None
+
+        nrd = info.get("newRatingDetail") or {}
+        if not isinstance(nrd, dict):
+            nrd = {}
+        new_rating = to_int(info.get("newRating"), 0)
+        recommend = round(new_rating / 10.0, 1) if new_rating > 0 else None
+        recommend_title = clean_str(nrd.get("title"), 30) or None
+        recommend_count = to_int(info.get("newRatingCount"), 0) or None
+
+        pub_time = clean_str(info.get("publishTime"), 40)
+        publish_date = pub_time[:10] if re.match(r"^\d{4}-\d{2}-\d{2}", pub_time) else (pub_time or None)
+
+        raw_cat = clean_str(info.get("category") or sb.get("category") or bsh.get("category"), 60)
+        category_full = raw_cat or None
+        category_main = raw_cat.split("-")[0].strip() if raw_cat else ""
+
+        cover_url = clean_str(info.get("cover") or sb.get("cover") or bsh.get("cover") or extra.get("cover"), 600)
+        if cover_url and not cover_url.startswith("https://"):
+            cover_url = ""
+
+        url = clean_str(info.get("deepLink") or sb.get("deepLink") or extra.get("deepLink") or info.get("readerLink"), 500)
+        if url and not url.startswith("https://weread.qq.com/"):
+            url = ""
+
+        # 出版社简介：公开书籍介绍；截断到 800 字以内，并稍后统一过泄露扫描
+        intro = clean_str(info.get("intro"), 800) or None
+
+        rec = {
+            "id": safe_id(bid),
+            "title": title,
+            "author": author,
+            "translator": clean_str(info.get("translator"), 120) or None,
+            "publisher": clean_str(info.get("publisher"), 120) or None,
+            "publishDate": publish_date,
+            "isbn": clean_str(info.get("isbn"), 32) or None,
+            "category": category_main or None,
+            "categoryFull": category_full,
+            "cover": cover_url or None,
+            "coverLocal": None,  # 封面本地化后回填
+            "recommend": recommend,
+            "recommendTitle": recommend_title,
+            "recommendCount": recommend_count,
+            "status": st,
+            "progress": progress,
+            "readingSeconds": int(reading_seconds),
+            "finishDate": finish_date,
+            "lastReadDate": last_read_date,
+            "intro": intro,
+            "url": url or None,
+            "onShelf": bid in shelf_map,
+            "_sort_finish_ts": finish_ts or 0,
+            "_sort_last_ts": last_ts or 0,
+        }
+        out_books.append(rec)
+
+    # 排序：在读 -> 已读完（按读完时间倒序）-> 待读（按最近阅读倒序）
+    def sort_key(b):
+        return (
+            STATUS_ORDER.get(b["status"], 9),
+            -(b["_sort_finish_ts"] or 0) if b["status"] == "已读完" else -(b["_sort_last_ts"] or 0),
+            b["title"],
+        )
+
+    out_books.sort(key=sort_key)
+    for b in out_books:
+        b.pop("_sort_finish_ts", None)
+        b.pop("_sort_last_ts", None)
+
+    # 聚合统计
+    stats = {
+        "total": len(out_books),
+        "finished": sum(1 for b in out_books if b["status"] == "已读完"),
+        "reading": sum(1 for b in out_books if b["status"] == "在读"),
+        "pending": sum(1 for b in out_books if b["status"] == "待读"),
+        "onShelf": sum(1 for b in out_books if b["onShelf"]),
+        "coverCount": 0,  # 封面下载后回填
+    }
+
+    overview = {
+        "totalReadSeconds": max(0, to_int(overall.get("totalReadTime"), 0)),
+        "readDays": max(0, to_int(overall.get("readDays"), 0)),
+        "registDate": ts_date(overall.get("registTime")),
+        "officialFinishedCount": max(0, to_int(share.get("finishReadingCount"), 0)),
+        "officialReadCount": max(0, to_int(share.get("hadReadingCount"), 0)),
+    }
+
+    # 一级分类偏好（只取 categoryId == parentCategoryId 的一级分类；纯分类名 + 数字）
+    cat_stats = []
+    seen_cat = set()
+    for c in (overall.get("preferCategory") or []):
+        if not isinstance(c, dict):
+            continue
+        cid, pid = c.get("categoryId"), c.get("parentCategoryId")
+        if cid is not None and pid is not None and to_int(cid) != to_int(pid):
+            continue
+        name = clean_str(c.get("categoryTitle") or c.get("parentCategoryTitle"), 30)
+        if not name or name in seen_cat:
+            continue
+        seen_cat.add(name)
+        cat_stats.append({
+            "name": name,
+            "readingSeconds": max(0, to_int(c.get("readingTime"), 0)),
+            "bookCount": max(0, to_int(c.get("readingCount"), 0)),
+        })
+    cat_stats.sort(key=lambda x: -x["readingSeconds"])
+    cat_stats = cat_stats[:10]
+
+    # 年度汇总与月度分布（由东八区日时长直接聚合，保证与热力图严丝合缝）
+    years = []
+    heatmaps = {}
+    for year in sorted(src["daily_by_year"].keys(), reverse=True):
+        daymap = src["daily_by_year"][year]
+        heatmaps[year] = dict(sorted(daymap.items()))
+        monthly = [0] * 12
+        for day, sec in daymap.items():
+            month_idx = int(day[5:7]) - 1
+            if 0 <= month_idx < 12:
+                monthly[month_idx] += sec
+        years.append({
+            "year": int(year),
+            "seconds": sum(daymap.values()),
+            "days": sum(1 for v in daymap.values() if v > 0),
+            "monthlySeconds": monthly,
+        })
+
+    manifest = src["manifest"]
+    backup_at_raw = clean_str(manifest.get("generated_at"), 40)
+    m_bak = re.match(r"^(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2})", backup_at_raw)
+    backup_at = f"{m_bak.group(1)} {m_bak.group(2)}" if m_bak else (backup_at_raw or None)
+
+    now_iso = dt.datetime.now(TZ_CN).strftime("%Y-%m-%d %H:%M:%S+08:00")
+    dataset = {
+        "schema": 2,
+        "generatedAt": now_iso,
+        "meta": {
+            "sourceName": SOURCE_REPO_NAME,
+            "backupAt": backup_at,
+            "skillVersion": clean_str(manifest.get("skill_version"), 20) or None,
+            "publicRepo": PUBLIC_REPO_URL,
+            "timezone": "Asia/Shanghai (UTC+8)",
+            "privacyNote": "仅展示公开书目信息与聚合阅读统计，不含个人书评、想法、划线、笔记及私密书架书籍。",
+        },
+        "overview": overview,
+        "stats": stats,
+        "categoryStats": cat_stats,
+        "years": years,
+        "heatmaps": heatmaps,
+        "books": out_books,
+    }
+    return dataset
+
+
+# ---------------------------------------------------------------------------
+# 封面下载（只用 weread_backup 里记录的 cover URL，不查外部图书 API）
+# ---------------------------------------------------------------------------
+def _detect_ext(data: bytes, url: str) -> str:
+    if data[:3] == b"\xff\xd8\xff":
+        return ".jpg"
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return ".png"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return ".webp"
+    m = re.search(r"\.(jpg|jpeg|png|webp)(?:$|\?)", url, re.I)
+    return ("." + m.group(1).lower().replace("jpeg", "jpg")) if m else ".jpg"
+
+
+def _download_one(url: str, timeout: int = 15):
+    req = urllib.request.Request(url, headers={
+        "User-Agent": "Mozilla/5.0 (compatible; ReadingShelfSync/2.0)",
+        "Accept": "image/*,*/*;q=0.8",
+        "Referer": "https://weread.qq.com/",
+    })
+    # 先走环境默认代理，失败再试直连
+    for opener in (urllib.request.build_opener(), urllib.request.build_opener(urllib.request.ProxyHandler({}))):
+        try:
+            with opener.open(req, timeout=timeout) as resp:
+                body = resp.read()
+            if len(body) < 100:
+                raise ValueError("empty or tiny response")
+            return body
+        except Exception:
+            continue
+    return None
+
+
+def localize_covers(dataset: dict, covers_dir: Path, repo_root: Path, *, offline=False, refresh=False, workers=6) -> None:
+    covers_dir.mkdir(parents=True, exist_ok=True)
+    state_path = covers_dir / "_sources.json"
+    state = {} if refresh else (jload(state_path) or {})
+
+    tasks = []
+    referenced_files = set()
+
+    for b in dataset["books"]:
+        url = b.get("cover") or ""
+        sid = b["id"]
+        prev = state.get(sid) or {}
+        prev_file = prev.get("file")
+        # 缓存命中：URL 未变且文件存在
+        if prev_file and prev.get("url") == url and (covers_dir / prev_file).is_file() and not refresh:
+            referenced_files.add(prev_file)
+            b["coverLocal"] = f"covers/{prev_file}"
+            continue
+        if not url or offline:
+            # 离线模式下若已有本地旧文件但 URL 变了，也尽量沿用旧文件避免破图
+            if prev_file and (covers_dir / prev_file).is_file():
+                referenced_files.add(prev_file)
+                b["coverLocal"] = f"covers/{prev_file}"
+            continue
+        tasks.append((sid, url, prev_file))
+
+    def fetch(task):
+        sid, url, prev_file = task
+        for attempt in range(3):
+            body = _download_one(url, timeout=15)
+            if body:
+                ext = _detect_ext(body, url)
+                fname = f"{sid}{ext}"
+                (covers_dir / fname).write_bytes(body)
+                if prev_file and prev_file != fname:
+                    old = covers_dir / prev_file
+                    if old.is_file():
+                        old.unlink()
+                return sid, fname, url
+            time.sleep(0.6 * (attempt + 1))
+        return sid, None, url
+
+    if tasks:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, workers)) as ex:
+            for sid, fname, url in ex.map(fetch, tasks):
+                if fname:
+                    state[sid] = {"url": url, "file": fname}
+                    referenced_files.add(fname)
+                elif (state.get(sid) or {}).get("file"):
+                    # 重下失败保留旧图
+                    prev_file = state[sid]["file"]
+                    if (covers_dir / prev_file).is_file():
+                        referenced_files.add(prev_file)
+
+    for b in dataset["books"]:
+        if b.get("coverLocal") is None:
+            fname = (state.get(b["id"]) or {}).get("file")
+            if fname and fname in referenced_files and (covers_dir / fname).is_file():
+                b["coverLocal"] = f"covers/{fname}"
+
+    # 清理不再被引用的旧封面图片（含旧版 yuedujilu 的 bk_*.jpg / bk_*.webp）
+    for p in covers_dir.iterdir():
+        if p.is_file() and p.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp"):
+            if p.name not in referenced_files:
+                p.unlink()
+
+    state_path.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    dataset["stats"]["coverCount"] = sum(1 for b in dataset["books"] if b.get("coverLocal"))
+
+
+# ---------------------------------------------------------------------------
+# 隐私自检（写出前强制执行）
+# ---------------------------------------------------------------------------
+def validate_schema_whitelist(dataset: dict) -> None:
+    top_keys = set(dataset.keys())
+    if top_keys != ALLOWED_TOP_KEYS:
+        raise PrivacyLeakError(f"顶层字段不符合白名单（差异：{sorted(top_keys ^ ALLOWED_TOP_KEYS)}）")
+    for i, b in enumerate(dataset["books"]):
+        extra = set(b.keys()) - ALLOWED_BOOK_KEYS
+        if extra:
+            raise PrivacyLeakError(f"第 {i} 本书出现非白名单字段：{sorted(extra)}")
+        if b["status"] not in ALLOWED_STATUSES:
+            raise PrivacyLeakError(f"第 {i} 本书状态非法：{b['status']}")
+
+
+def verify_provenance(dataset: dict, src) -> None:
+    """第一层防线：数据血缘校验（零误判、零漏判）。
+
+    验证每个输出字符串字段都严格等于其允许的公开来源字段清洗后的值，
+    从机制上证明没有任何字符来自 myReviews / highlights / summary / notes。
+    即使某人手工往输出里塞了私密文本，只要不等于公开来源字段，立刻拦截。
+    """
+    shelf_map = {
+        str(b.get("bookId")): b
+        for b in (src["shelf"].get("books") or [])
+        if b.get("bookId") and to_int(b.get("secret"), 0) != 1
+    }
+    extra_map = {}
+    for bid_list_src in [src["overall"].get("readLongest") or []]:
+        for it in bid_list_src:
+            bk = (it or {}).get("book") or (it or {}).get("bookInfo") or {}
+            if isinstance(bk, dict) and bk.get("bookId"):
+                extra_map[str(bk["bookId"])] = bk
+
+    for b in dataset["books"]:
+        bid = b["id"]
+        bj = src["books_json"].get(bid) or {}
+        info = bj.get("info") if isinstance(bj.get("info"), dict) else {}
+        sb = shelf_map.get(bid) or {}
+        bsh = bj.get("shelf") if isinstance(bj.get("shelf"), dict) and to_int(bj["shelf"].get("secret"), 0) != 1 else {}
+        extra = extra_map.get(bid) or {}
+        nrd = info.get("newRatingDetail") if isinstance(info.get("newRatingDetail"), dict) else {}
+
+        # 如果是私密书架书，本来就不该出现在 dataset 里
+        orig_shelf = src["books_json"].get(bid, {}).get("shelf")
+        if isinstance(orig_shelf, dict) and to_int(orig_shelf.get("secret"), 0) == 1:
+            raise PrivacyLeakError(f"私密书架书籍（长度 {len(bid)} 的 ID）混入公开列表，已拦截。")
+        for s_b in (src["shelf"].get("books") or []):
+            if str(s_b.get("bookId")) == bid and to_int(s_b.get("secret"), 0) == 1:
+                raise PrivacyLeakError("私密书架书籍混入公开列表，已拦截。")
+
+        raw_cat = clean_str(info.get("category") or sb.get("category") or bsh.get("category"), 60)
+        pub_time = clean_str(info.get("publishTime"), 40)
+        exp_publish_date = pub_time[:10] if re.match(r"^\d{4}-\d{2}-\d{2}", pub_time) else (pub_time or None)
+
+        exp_cover = clean_str(info.get("cover") or sb.get("cover") or bsh.get("cover") or extra.get("cover"), 600)
+        if not exp_cover.startswith("https://"):
+            exp_cover = ""
+
+        exp_url = clean_str(info.get("deepLink") or sb.get("deepLink") or extra.get("deepLink") or info.get("readerLink"), 500)
+        if not exp_url.startswith("https://weread.qq.com/"):
+            exp_url = ""
+
+        expectations = {
+            "title": clean_str(info.get("title") or sb.get("title") or extra.get("title"), 200),
+            "author": clean_str(info.get("author") or sb.get("author") or extra.get("author"), 120),
+            "translator": clean_str(info.get("translator"), 120) or None,
+            "publisher": clean_str(info.get("publisher"), 120) or None,
+            "publishDate": exp_publish_date,
+            "isbn": clean_str(info.get("isbn"), 32) or None,
+            "category": (raw_cat.split("-")[0].strip() if raw_cat else "") or None,
+            "categoryFull": raw_cat or None,
+            "cover": exp_cover or None,
+            "recommendTitle": clean_str(nrd.get("title"), 30) or None,
+            "intro": clean_str(info.get("intro"), 800) or None,
+            "url": exp_url or None,
+        }
+        # coverLocal 只能是我们自己生成的 covers/<安全文件名> 形式
+        cl = b.get("coverLocal")
+        if cl is not None and not re.fullmatch(r"covers/[A-Za-z0-9_-]+\.(jpg|png|webp)", str(cl)):
+            raise PrivacyLeakError("coverLocal 不是合法的本地封面相对路径，已拦截。")
+
+        for field, expected in expectations.items():
+            if b.get(field) != expected:
+                raise PrivacyLeakError(
+                    f"血缘自检拦截：书籍索引 {dataset['books'].index(b)} 的字段 {field} "
+                    "与公开来源字段不一致（可能被注入了非公开文本），已拒绝写入。"
+                )
+
+
+def assert_no_leaks(dataset: dict, readme_text: str, canaries: dict) -> None:
+    """第二层防线：无歧义秘密标识与私密书架零容忍扫描 + 字段名黑名单。"""
+    validate_schema_whitelist(dataset)
+
+    payload_json = json.dumps(dataset, ensure_ascii=False)
+    combined_raw = payload_json + "\n" + readme_text
+
+    for token in canaries["exact_substrings"]:
+        if token and token in combined_raw:
+            raise PrivacyLeakError(
+                f"泄露自检拦截：发现敏感标识符（长度 {len(token)}）出现在公开输出中，已拒绝写入。"
+            )
+    for phrase in canaries["compact_tokens"]:
+        if phrase and phrase in combined_compact_text(combined_raw):
+            # compact_tokens 里只放私密书架标题与长签名等高置信秘密（见 build_canaries）
+            raise PrivacyLeakError(
+                f"泄露自检拦截：发现私密书目或签名文本（长度 {len(phrase)} 字）出现在公开输出中，已拒绝写入。"
+            )
+
+    forbidden_key_re = re.compile(
+        r'"(review|reviews|myReviews|myRating|highlights?|markText|abstract|summary|noteCount|'
+        r'bookmarkCount|reviewCount|userVid|signature|vDesc|avatar|secret|content)"\s*:'
+    )
+    if forbidden_key_re.search(payload_json):
+        raise PrivacyLeakError("泄露自检拦截：JSON 中出现被禁用的敏感字段名，已拒绝写入。")
+
+
+def combined_compact_text(s: str) -> str:
+    return norm_compact(s)
+
+
+# ---------------------------------------------------------------------------
+# 公开 README（不再有书评/想法，主入口指向网站）
+# ---------------------------------------------------------------------------
+def _fmt_hours(seconds: int) -> str:
+    h = seconds / 3600.0
+    return f"{h:.1f}" if h < 100 else f"{h:.0f}"
+
+
+def _fmt_duration(seconds: int) -> str:
+    if not seconds or seconds <= 0:
+        return "—"
+    if seconds < 3600:
+        return f"{max(1, round(seconds / 60))} 分钟"
+    h = seconds // 3600
+    m = round((seconds % 3600) / 60)
+    return f"{h} 小时 {m} 分" if m else f"{h} 小时"
+
+
+def render_readme(dataset: dict, site_url: str = DEFAULT_SITE_URL) -> str:
+    s = dataset["stats"]
+    ov = dataset["overview"]
+    meta = dataset["meta"]
+    lines = [
+        "# 阅读记录",
+        "",
+        f"> 在线网站（主展示入口）：**[阅读记录书架 ↗]({site_url})**  ",
+        f"> 数据唯一来源：微信读书备份 `{meta['sourceName']}`，经脱敏后同步。",
+        "",
+        "> **隐私说明**：本页与网站只展示公开书籍信息（封面、书名、作者、分类、出版社、简介、微信读书公开推荐值）"
+        "和阅读状态 / 进度 / 时长统计，**不展示个人书评、想法、划线或笔记**；微信读书里标记为「私密书架」的书也已自动剔除。",
+        "",
+        "---",
+        "",
+        "## 阅读概览",
+        "",
+        f"- 书架展示：**{s['total']}** 本（已读完 **{s['finished']}** · 在读 **{s['reading']}** · 待读 **{s['pending']}**）",
+        f"- 微信读书累计阅读：**{_fmt_hours(ov['totalReadSeconds'])}** 小时 · **{ov['readDays']}** 天",
+    ]
+    if ov["officialFinishedCount"] and ov["officialFinishedCount"] != s["finished"]:
+        lines.append(
+            f"- 注：微信读书官方口径读完 **{ov['officialFinishedCount']}** 本；"
+            f"其中 {ov['officialFinishedCount'] - s['finished']} 本已移出书架且本地备份无书目详情，下方仅列出可还原详情的 {s['finished']} 本。"
+        )
+    lines += [
+        f"- 数据备份时间：{meta['backupAt'] or '未知'}（东八区）",
+        "",
+        "## 书架",
+        "",
+        "| 封面 | 书名 | 作者 | 分类 | 状态 | 进度 | 阅读时长 | 读完 / 最近阅读 |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    for b in dataset["books"]:
+        cover_src = ""
+        if b.get("coverLocal"):
+            cover_src = f"{REPO_RAW_BASE}/{b['coverLocal']}"
+        elif b.get("cover"):
+            cover_src = b["cover"]
+        cover_cell = f'<img src="{html.escape(cover_src, quote=True)}" width="42" alt="封面">' if cover_src else "—"
+        title_cell = f"[{b['title'].replace('|', '\\|')}]({b['url']})" if b.get("url") else b["title"].replace("|", "\\|")
+        cat = b.get("category") or "—"
+        prog = f"{b['progress']}%" if b.get("progress") is not None and b["status"] != "待读" else "—"
+        date = b.get("finishDate") if b["status"] == "已读完" and b.get("finishDate") else (b.get("lastReadDate") or "—")
+        lines.append(
+            f"| {cover_cell} | {title_cell} | {b['author'] or '—'} | {cat} | {b['status']} | {prog} | {_fmt_duration(b['readingSeconds'])} | {date} |"
+        )
+
+    lines += [
+        "",
+        "---",
+        "",
+        f"_网站代码与公开快照见仓库 [`web/`]({PUBLIC_REPO_URL}/tree/main/web)；"
+        f"个人原始笔记与划线仅保存在私有仓库 `{meta['sourceName']}`。_  ",
+        "_本页由 GitHub Action 自动生成，请勿手动编辑。_",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------
+# 主流程
+# ---------------------------------------------------------------------------
+def default_source_dir() -> Path:
+    env = os.environ.get("WEREAD_SOURCE")
+    if env:
+        return Path(env)
+    sibling = Path(__file__).resolve().parents[2] / "weread_backup"
+    if sibling.is_dir():
+        return sibling
+    return Path("source")
+
+
+def run(source_dir: Path, repo_root: Path, *, offline=False, refresh_covers=False, workers=6, site_url=DEFAULT_SITE_URL) -> dict:
+    data_dir = validate_source(source_dir)
+    src = load_source(data_dir)
+    secret_count = len(collect_secret_ids(src))
+    canaries = build_canaries(src, collect_secret_ids(src))
+
+    dataset = build_dataset(src, source_dir)
+    covers_dir = repo_root / "web" / "public" / "covers"
+    localize_covers(dataset, covers_dir, repo_root, offline=offline, refresh=refresh_covers, workers=workers)
+
+    readme_text = render_readme(dataset, site_url=site_url)
+
+    # 先自检（血缘校验 + 秘密子串扫描 + 白名单），全部通过才落盘
+    verify_provenance(dataset, src)
+    assert_no_leaks(dataset, readme_text, canaries)
+
+    json_path = repo_root / "web" / "public" / "data" / "books.json"
+    json_path.parent.mkdir(parents=True, exist_ok=True)
+    json_path.write_text(json.dumps(dataset, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+    readme_path = repo_root / "README.md"
+    readme_path.write_text(readme_text, encoding="utf-8")
+
+    s = dataset["stats"]
+    print(f"[OK] 数据源：{data_dir.parent}（仅此一个来源）")
+    print(f"[OK] 私密书架过滤：剔除 {secret_count} 本（书名与 ID 不进入任何输出与日志）")
+    print(f"[OK] 公开书目：{s['total']} 本（已读完 {s['finished']} / 在读 {s['reading']} / 待读 {s['pending']}），本地封面 {s['coverCount']} 张")
+    print(f"[OK] 隐私自检通过：想法/书评/划线/笔记/私密评分/userVid/私密书名 零泄露")
+    print(f"[OK] 已写入：{json_path.relative_to(repo_root)}、README.md")
+    return dataset
+
+
+def main():
+    ap = argparse.ArgumentParser(description="从 weread_backup 生成脱敏后的公开阅读网站数据与 README")
+    ap.add_argument("--source", default=str(default_source_dir()), help="weread_backup 本地检出目录")
+    ap.add_argument("--repo-root", default=str(Path(__file__).resolve().parents[1]), help="Reading 仓库根目录")
+    ap.add_argument("--offline", action="store_true", help="不联网下载封面，沿用已有本地封面")
+    ap.add_argument("--refresh-covers", action="store_true", help="忽略缓存强制重下封面")
+    ap.add_argument("--workers", type=int, default=6, help="封面下载并发数")
+    ap.add_argument("--site-url", default=DEFAULT_SITE_URL, help="README 中指向在线网站的链接")
+    args = ap.parse_args()
+
+    run(
+        Path(args.source).resolve(),
+        Path(args.repo_root).resolve(),
+        offline=args.offline,
+        refresh_covers=args.refresh_covers,
+        workers=args.workers,
+        site_url=args.site_url,
+    )
+
+
+if __name__ == "__main__":
+    main()

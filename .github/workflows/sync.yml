@@ -1,65 +1,73 @@
-name: Sync Reading List
+name: Sync Reading Website
 
-# 自动化同步：每天北京时间 00:00 拉取读书记录仓库，重新生成 README.md 书单。
-# 也支持在 Actions 页面点 "Run workflow" 手动触发。
-#
-# 数据源 yuedujilu_backup 默认是私有库：
-#   - 若已改为 Public，GITHUB_TOKEN 即可读取，无需任何 secret；
-#   - 若保持私有，需在 Reading → Settings → Secrets and variables → Actions
-#     添加带 repo 权限的 PAT，名称为 SOURCE_TOKEN。
-# 源库不可达（私有且未配令牌 / 仓库不存在 / 令牌失效）时，本工作流会跳过同步并保留
-# 现有 README，既不报错刷屏，也不会用错误数据覆盖现有书单。
+# 唯一数据源：私有仓库 SayangChun/weread_backup（含全部划线、想法，切勿改公开）。
+# 每天北京时间 00:00（UTC 16:00）拉取备份，生成「脱敏后的公开数据 + 封面」：
+#   - web/public/data/books.json （网站公开快照，严格白名单字段）
+#   - web/public/covers/         （仅用源 JSON 里的 cover URL 下载的封面）
+#   - README.md                  （无书评的简介与书架入口）
+# 隐私自检不过会让整个工作流失败且不提交任何文件；源库不可达（缺 SOURCE_TOKEN）则安全跳过。
+
 on:
   schedule:
-    - cron: "0 16 * * *"        # UTC 16:00 == 北京时间次日 00:00
-  workflow_dispatch: {}         # 手动按钮
+    - cron: "0 16 * * *"
+  workflow_dispatch: {}
 
-# 允许工作流把生成的 README 提交回本仓库
 permissions:
   contents: write
+
+concurrency:
+  group: reading-sync
+  cancel-in-progress: false
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout Reading（本仓库，含生成器）
+      - name: Checkout Reading（本仓库）
         uses: actions/checkout@v4
 
-      - name: Checkout 读书记录（数据源）
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Checkout weread_backup（唯一数据源）
         id: source_checkout
         continue-on-error: true
         uses: actions/checkout@v4
         with:
-          repository: SayangChun/yuedujilu_backup
+          repository: SayangChun/weread_backup
           path: source
-          # 数据源是私有库时需要读令牌；公开库则 GITHUB_TOKEN 即可。
-          # 私有库请在 Reading → Settings → Secrets → Actions 里加 SOURCE_TOKEN
-          # （一个带 repo 权限的 Personal Access Token）。
           token: ${{ secrets.SOURCE_TOKEN || github.token }}
+          fetch-depth: 1
 
-      - name: 校验数据源是否可用
+      - name: 校验数据源可用性
         id: guard
         run: |
-          if [ -f source/data/books.json ] || [ -f source/books.json ] || [ -d source/books ] || [ -d source/data ]; then
+          if [ -f source/data/shelf.json ] && [ -f source/data/manifest.json ] && [ -f source/data/readdata/overall.json ]; then
             echo "source_ok=true" >> "$GITHUB_OUTPUT"
-            echo "::notice::数据源检出成功，开始生成书单。"
+            echo "::notice::weread_backup 检出成功，开始脱敏同步。"
           else
             echo "source_ok=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::未能检出可用的数据源（yuedujilu_backup 可能是私有库且没有配置 SOURCE_TOKEN，或仓库不存在）。本次保留现有 README，不同步，避免覆盖现有内容。请参考 SETUP.md 的「你只需要做一件事」配置访问权限。"
+            echo "::warning::未能检出私有源库 SayangChun/weread_backup。若源库保持私有，请在 Reading → Settings → Secrets and variables → Actions 添加 SOURCE_TOKEN（对 weread_backup 有 repo 读取权限的 PAT）。本次安全跳过，保留现有文件。"
           fi
 
-      - name: Generate README + SHELF（含封面）
+      - name: 生成脱敏数据、封面与 README（含强制隐私自检，不过则中止）
         if: steps.guard.outputs.source_ok == 'true'
-        continue-on-error: true
         run: |
-          PY=$(command -v python3 || command -v python)
-          "$PY" scripts/generate_readme.py --source source --output README.md --covers-dir covers
+          python scripts/sync_weread.py --source source --repo-root . --workers 6
 
-      - name: Commit & Push
+      - name: 对生成结果运行单元测试与接口测试
+        if: steps.guard.outputs.source_ok == 'true'
+        run: |
+          python scripts/test_sync_weread.py
+          node --test web/tests/api.test.js
+
+      - name: 提交公开产物
         if: steps.guard.outputs.source_ok == 'true'
         uses: stefanzweifel/git-auto-commit-action@v5
         with:
-          commit_message: "chore: auto-sync reading list (with covers)"
-          file_pattern: "README.md SHELF.md covers/"
+          commit_message: "chore: auto-sync sanitized reading data from weread_backup"
+          file_pattern: "README.md web/public/data/books.json web/public/covers/"
           commit_user_name: "reading-sync-bot"
           commit_user_email: "reading-sync@users.noreply.github.com"

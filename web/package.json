@@ -1,0 +1,13 @@
+{
+  "name": "reading-shelf",
+  "version": "2.0.0",
+  "private": true,
+  "description": "阅读记录 · 微信读书脱敏书架与阅读轨迹网站",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test tests/api.test.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

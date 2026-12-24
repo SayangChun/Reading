@@ -1,9 +1,11 @@
-# 本地样例数据不放进仓库（真实数据来自私有源仓库）
-data/
+# 本地临时数据目录（真实数据来自私有源仓库 weread_backup）
+/data/
 
 # Python
 __pycache__/
 *.pyc
 
-# 内部记忆目录（不进公开仓库）
+# 内部记忆与 WorkBuddy 本地状态（不进公开仓库）
 .workbuddy-ai/
+.workbuddy/
+.wbapp_*.genie
