@@ -38,13 +38,20 @@ def make_fixture(root: Path) -> Path:
             {"bookId": "222", "title": "公开在读中", "author": "作者乙", "category": "经济理财-财经",
              "cover": "https://cdn.weread.qq.com/cover/222.jpg", "finishReading": 0,
              "readUpdateTime": 1797865946, "secret": 0},
-            {"bookId": "333", "title": "几乎没翻过的书", "author": "作者丙", "category": "社会文化",
+            {"bookId": "333", "title": "藏书组闲置书", "author": "作者丙", "category": "社会文化",
+             "cover": "", "finishReading": 0, "readUpdateTime": 0, "secret": 0},
+            {"bookId": "666", "title": "未识别组名的书", "author": "作者己", "category": "文学",
+             "cover": "", "finishReading": 0, "readUpdateTime": 0, "secret": 0},
+            {"bookId": "777", "title": "本周在读未分组书", "author": "作者庚", "category": "文学",
              "cover": "", "finishReading": 0, "readUpdateTime": 0, "secret": 0},
             {"bookId": secret_id, "title": "绝密私密书架书名XYZ", "author": "私密作者",
              "category": "私密分类", "cover": "https://cdn.weread.qq.com/secret.jpg",
              "finishReading": 0, "readUpdateTime": 1797000000, "secret": 1},
         ],
-        "archive": [{"name": "私人书单分组名AAA", "bookIds": ["111"]}],
+        "archive": [
+            {"name": "藏书", "bookIds": ["333"]},
+            {"name": "私人书单分组名AAA", "bookIds": ["666"]},
+        ],
     })
 
     def book_obj(bid, title, intro, extra_pb=None, secret=0):
@@ -85,8 +92,17 @@ def make_fixture(root: Path) -> Path:
     write_json(data / "books" / "111.json", b111)
 
     write_json(data / "books" / "222.json", book_obj("222", "公开在读中", "公开的出版社简介二", {"progress": 12, "readingTime": 3600}))
-    write_json(data / "books" / "333.json", book_obj("333", "几乎没翻过的书", "", {"progress": 0, "readingTime": 60}))
-    # 333 从 hadReading 集合里排除以测试“待读”分支
+    # 333 在「藏书」分组里：即使翻过 4%、周排行也有 500 秒，分组优先仍判闲置
+    write_json(data / "books" / "333.json", book_obj("333", "藏书组闲置书", "", {"progress": 4, "readingTime": 600}))
+    write_json(data / "books" / "666.json", book_obj("666", "未识别组名的书", "", {"progress": 1, "readingTime": 100}))
+    write_json(data / "books" / "777.json", book_obj("777", "本周在读未分组书", "", {"progress": 1, "readingTime": 120}))
+    write_json(data / "readdata" / "weekly.json", {
+        "readLongest": [
+            {"book": {"bookId": "333", "title": "藏书组闲置书"}, "readTime": 500},
+            {"book": {"bookId": "777", "title": "本周在读未分组书"}, "readTime": 120},
+        ],
+    })
+    write_json(data / "readdata" / "monthly.json", {"readLongest": []})
     write_json(data / "books" / f"{secret_id}.json", book_obj(secret_id, "绝密私密书架书名XYZ", "私密书的简介", secret=1))
 
     # 一本已移出书架、只出现在 notebooks/books_json 里的读完书
@@ -174,10 +190,13 @@ class SyncWereadTest(unittest.TestCase):
             by_id = {b["id"]: b for b in ds["books"]}
 
             self.assertEqual(by_id["111"]["status"], "已读完")
-            self.assertEqual(by_id["222"]["status"], "在读")
-            self.assertEqual(by_id["333"]["status"], "待读")  # progress=0, rt=60, 不在 had_ids
-            self.assertEqual(by_id["444"]["status"], "已读完")
-            self.assertEqual(by_id["555"]["status"], "在读")  # readLongest readTime=41130 >= 300
+            self.assertEqual(by_id["222"]["status"], "在读")    # 未分组：进度 12% 且 >=30 分钟
+            self.assertEqual(by_id["333"]["status"], "闲置")    # 「藏书」组优先于 4% 进度与周排行
+            self.assertEqual(by_id["666"]["status"], "闲置")    # 未识别组名回退：仅 1% / 100 秒 → 闲置
+            self.assertEqual(by_id["777"]["status"], "在读")    # 未分组：本周阅读排行有真实时长
+            self.assertEqual(by_id["444"]["status"], "已读完")  # 已移出书架但有官方读完标记
+            self.assertEqual(by_id["555"]["status"], "闲置")    # 仅历史总榜、当前未分组且无近期活跃 → 闲置
+            self.assertEqual(ds["stats"]["idle"] + ds["stats"]["reading"] + ds["stats"]["finished"], ds["stats"]["total"])
 
             # 1794716902 在 UTC 是 2026-11-15 04:28:22，东八区仍是 2026-11-15
             self.assertEqual(by_id["111"]["finishDate"], "2026-11-15")
@@ -230,6 +249,16 @@ class SyncWereadTest(unittest.TestCase):
             ds4["books"][0]["myRating"] = "good"
             with self.assertRaises(sw.PrivacyLeakError):
                 sw.assert_no_leaks(ds4, sw.render_readme(ds4), canaries)
+
+    def test_group_name_keywords(self):
+        self.assertEqual(sw.group_status_from_name("藏书"), "闲置")
+        self.assertEqual(sw.group_status_from_name("闲置的书"), "闲置")
+        self.assertEqual(sw.group_status_from_name("未读完"), "闲置")  # 不被「读完」误判
+        self.assertEqual(sw.group_status_from_name("想读清单"), "闲置")
+        self.assertEqual(sw.group_status_from_name("已看完"), "已读完")
+        self.assertEqual(sw.group_status_from_name("读完的书"), "已读完")
+        self.assertEqual(sw.group_status_from_name("正在读的书"), "在读")
+        self.assertIsNone(sw.group_status_from_name("私人书单分组名AAA"))
 
     def test_rejects_non_weread_source(self):
         with tempfile.TemporaryDirectory() as tmp:

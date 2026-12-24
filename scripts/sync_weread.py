@@ -14,7 +14,8 @@ sync_weread.py — 只从 SayangChun/weread_backup 生成公开网站数据与 R
      - 个人评分（newRatingDetail.myRating）
      - 个人资料（userVid、昵称、头像、签名 signature / vDesc、勋章）
      - 阅读位置上下文摘录（progress.book.summary）
-     - 自定义书架分组名、笔记条数、分时段作息分布（preferTime）
+     - 自定义书架分组名（分组名仅在本地用于推导「已读完 / 在读 / 闲置」粗状态，组名本身绝不写出）、
+       笔记条数、分时段作息分布（preferTime）
   4. 写出前执行「反向泄露自检」：把源库里的想法原文、划线原文、私密书名/ID、
      个人签名与 userVid 收集成金丝雀语料，在最终 JSON 与 README 里做归一化子串扫描，
      命中任何一条立即中止且不写入文件（报错日志绝不打印私密原文本身）。
@@ -22,7 +23,7 @@ sync_weread.py — 只从 SayangChun/weread_backup 生成公开网站数据与 R
 展示的数据仅限：
   - 公开书目元数据：书名、作者、译者、出版社、出版时间、ISBN、分类、封面 URL、出版社简介、
     微信读书公开链接、微信读书社区推荐值（newRating / 10，百分比）与推荐值标签、点评人数；
-  - 非私密阅读状态与量化指标：已读完 / 在读 / 待读、进度百分比、单本阅读时长（秒）、
+  - 非私密阅读状态与量化指标：已读完 / 在读 / 闲置、进度百分比、单本阅读时长（秒）、
     读完日期、最近阅读日期（均按东八区 Asia/Shanghai 计算）；
   - 聚合阅读统计：累计阅读时长、阅读天数、每日阅读时长热力图（东八区切日）、
     月度阅读时长、一级分类阅读时长分布。
@@ -46,11 +47,18 @@ TZ_CN = dt.timezone(dt.timedelta(hours=8))
 
 PUBLIC_REPO_URL = "https://github.com/SayangChun/Reading"
 REPO_RAW_BASE = "https://raw.githubusercontent.com/SayangChun/Reading/main"
-DEFAULT_SITE_URL = "https://wbapp-b6khw6vc7ovwf6ad06s9nv.app.workbuddy.host/?sharecode=22I7J55LD2"
+DEFAULT_SITE_URL = "https://sayangchun.github.io/reading/"
 SOURCE_REPO_NAME = "SayangChun/weread_backup"
 
-# 「在读」判定阈值：进度 >= 1%，或累计阅读时长 >= 300 秒（5 分钟），或出现在微信读书「读过」集合。
-READING_MIN_SECONDS = 300
+# 书架分组名关键词 -> 阅读状态（仅在本地推导粗状态，分组名不进入公开数据）。
+# 注意顺序：先判闲置类否定词（避免「未读完」里的「读完」误判成已读完），再判已读完，再判在读。
+GROUP_IDLE_WORDS = ("未读完", "未看完", "未读", "藏书", "闲置", "待读", "想读", "囤书", "囤")
+GROUP_FINISHED_WORDS = ("已看完", "看完", "已读完", "读完", "已读")
+GROUP_READING_WORDS = ("正在读", "在读", "在看", "正在看", "阅读中")
+
+# 未放进任何分组的书：官方读完标记优先；其次本周/本月真实在读排行；其次实质阅读投入阈值。
+UNGROUPED_READING_PROGRESS = 10     # 进度 >= 10%
+UNGROUPED_READING_SECONDS = 1800    # 且累计阅读时长 >= 30 分钟
 
 # 输出中 books[*] 允许出现的全部字段（除此之外一律拒绝写出）
 ALLOWED_BOOK_KEYS = frozenset({
@@ -64,9 +72,9 @@ ALLOWED_TOP_KEYS = frozenset({
     "schema", "generatedAt", "meta", "overview", "stats", "categoryStats",
     "years", "heatmaps", "books",
 })
-ALLOWED_STATUSES = ("已读完", "在读", "待读")
+ALLOWED_STATUSES = ("已读完", "在读", "闲置")
 
-STATUS_ORDER = {"在读": 0, "已读完": 1, "待读": 2}
+STATUS_ORDER = {"在读": 0, "已读完": 1, "闲置": 2}
 
 
 class PrivacyLeakError(RuntimeError):
@@ -243,17 +251,79 @@ def build_canaries(src, secret_ids: set[str]) -> dict:
     }
 
 
-def status_of(bid: str, shelf_item: dict | None, pb: dict, finish_ids: set[str], had_ids: set[str]) -> str:
+def group_status_from_name(name) -> str | None:
+    """按书架分组名推导粗粒度阅读状态；未命中已知关键词返回 None。"""
+    n = clean_str(name, 60)
+    if not n:
+        return None
+    for w in GROUP_IDLE_WORDS:
+        if w in n:
+            return "闲置"
+    for w in GROUP_FINISHED_WORDS:
+        if w in n:
+            return "已读完"
+    for w in GROUP_READING_WORDS:
+        if w in n:
+            return "在读"
+    return None
+
+
+def shelf_group_map(shelf: dict) -> dict[str, str | None]:
+    """bookId -> 分组推导出的状态（同一本书出现在多个分组时，优先取非闲置的明确信号，其次先出现的组）。"""
+    out: dict[str, str | None] = {}
+    priority = {"已读完": 0, "在读": 1, "闲置": 2}
+    for arc in (shelf.get("archive") or []):
+        if not isinstance(arc, dict):
+            continue
+        gst = group_status_from_name(arc.get("name"))
+        for bid_raw in (arc.get("bookIds") or []):
+            bid = str(bid_raw or "")
+            if not bid:
+                continue
+            if bid not in out:
+                out[bid] = gst
+            elif gst and out[bid] is None:
+                out[bid] = gst
+            elif gst and out[bid] and priority[gst] < priority[out[bid]]:
+                out[bid] = gst
+    return out
+
+
+def status_of(
+    bid: str,
+    shelf_item: dict | None,
+    pb: dict,
+    finish_ids: set[str],
+    group_status: str | None = None,
+    recent_active_ids: set[str] | None = None,
+) -> str:
+    """按用户书架分组为主、活跃度为辅判定「已读完 / 在读 / 闲置」。
+
+    规则：
+      1. 命中分组关键词（如「藏书」→闲置、「已看完」→已读完、名字带「在读」→在读）直接采用分组状态；
+      2. 未分组（或组名未命中关键词）：
+         a. 官方读完标记（shelf.finishReading / finishTime / 官方读完集合）→ 已读完；
+         b. 本周或本月微信读书阅读排行中有真实阅读时长（readTime > 0）→ 在读；
+         c. 阅读进度 >= 10% 且累计阅读时长 >= 30 分钟 → 在读；
+         d. 其余（只加进书架、只翻过几分钟）→ 闲置。
+    """
+    if group_status in ALLOWED_STATUSES:
+        return group_status
+
     shelf_fin = to_int((shelf_item or {}).get("finishReading"), 0)
     finish_ts = to_int(pb.get("finishTime"), 0)
     if shelf_fin == 1 or finish_ts > 0 or bid in finish_ids:
         return "已读完"
+
+    if recent_active_ids and bid in recent_active_ids:
+        return "在读"
+
     prog = pb.get("progress")
     prog_n = to_int(prog, -1) if prog is not None else -1
     rt = to_int(pb.get("readingTime"), 0)
-    if prog_n >= 1 or rt >= READING_MIN_SECONDS or bid in had_ids:
+    if prog_n >= UNGROUPED_READING_PROGRESS and rt >= UNGROUPED_READING_SECONDS:
         return "在读"
-    return "待读"
+    return "闲置"
 
 
 def build_dataset(src, source_dir: Path) -> dict:
@@ -290,7 +360,23 @@ def build_dataset(src, source_dir: Path) -> dict:
                 extra_book_meta.setdefault(bid, bk)
 
     finish_ids = {str(x) for x in (share.get("finishReadingBookIds") or [])}
-    had_ids = {str(x) for x in (share.get("hadReadingBookIds") or [])}
+
+    # 书架分组状态映射（仅用组名推导粗状态，组名本身绝不写入公开数据）
+    group_status_map = shelf_group_map(shelf)
+
+    # 微信读书本周/本月阅读排行中有实际时长的书，作为未分组书的「近期真实在读」信号
+    recent_active_ids: set[str] = set()
+    for fname in ("weekly.json", "monthly.json"):
+        rd = jload(source_dir / "data" / "readdata" / fname) or {}
+        for it in (rd.get("readLongest") or []):
+            if not isinstance(it, dict):
+                continue
+            bk = it.get("book") or it.get("bookInfo") or {}
+            if not isinstance(bk, dict):
+                continue
+            rbid = str(bk.get("bookId") or "")
+            if rbid and rbid not in secret_ids and to_int(it.get("readTime"), 0) > 0:
+                recent_active_ids.add(rbid)
 
     # 书籍全集：非私密书架书 + books/*.json 里非私密且有书目详情的书 + readLongest 里能还原公开书目的非私密书
     universe = []
@@ -346,7 +432,11 @@ def build_dataset(src, source_dir: Path) -> dict:
 
         reading_seconds = max(to_int(pb.get("readingTime"), 0), read_time_extra.get(bid, 0))
         finish_ts = to_int(pb.get("finishTime"), 0)
-        st = status_of(bid, sb or bsh, {**pb, "readingTime": reading_seconds}, finish_ids, had_ids)
+        st = status_of(
+            bid, sb or bsh, {**pb, "readingTime": reading_seconds}, finish_ids,
+            group_status=group_status_map.get(bid),
+            recent_active_ids=recent_active_ids,
+        )
         if st != "已读完":
             finish_ts = 0
         finish_date = ts_date(finish_ts) if finish_ts else None
@@ -415,7 +505,7 @@ def build_dataset(src, source_dir: Path) -> dict:
         }
         out_books.append(rec)
 
-    # 排序：在读 -> 已读完（按读完时间倒序）-> 待读（按最近阅读倒序）
+    # 排序：在读 -> 已读完（按读完时间倒序）-> 闲置（按最近阅读倒序）
     def sort_key(b):
         return (
             STATUS_ORDER.get(b["status"], 9),
@@ -433,7 +523,7 @@ def build_dataset(src, source_dir: Path) -> dict:
         "total": len(out_books),
         "finished": sum(1 for b in out_books if b["status"] == "已读完"),
         "reading": sum(1 for b in out_books if b["status"] == "在读"),
-        "pending": sum(1 for b in out_books if b["status"] == "待读"),
+        "idle": sum(1 for b in out_books if b["status"] == "闲置"),
         "onShelf": sum(1 for b in out_books if b["onShelf"]),
         "coverCount": 0,  # 封面下载后回填
     }
@@ -771,7 +861,8 @@ def render_readme(dataset: dict, site_url: str = DEFAULT_SITE_URL) -> str:
         "",
         "## 阅读概览",
         "",
-        f"- 书架展示：**{s['total']}** 本（已读完 **{s['finished']}** · 在读 **{s['reading']}** · 待读 **{s['pending']}**）",
+        f"- 书架展示：**{s['total']}** 本（已读完 **{s['finished']}** · 在读 **{s['reading']}** · 闲置 **{s['idle']}**）",
+        "- 状态判定：优先按微信读书书架分组名判断（藏书/闲置类分组 → 闲置，看完/读完类分组 → 已读完，在读类分组 → 在读）；未分组书籍结合官方读完标记、本周/本月阅读排行与实质阅读进度判定。",
         f"- 微信读书累计阅读：**{_fmt_hours(ov['totalReadSeconds'])}** 小时 · **{ov['readDays']}** 天",
     ]
     if ov["officialFinishedCount"] and ov["officialFinishedCount"] != s["finished"]:
@@ -796,7 +887,7 @@ def render_readme(dataset: dict, site_url: str = DEFAULT_SITE_URL) -> str:
         cover_cell = f'<img src="{html.escape(cover_src, quote=True)}" width="42" alt="封面">' if cover_src else "—"
         title_cell = f"[{b['title'].replace('|', '\\|')}]({b['url']})" if b.get("url") else b["title"].replace("|", "\\|")
         cat = b.get("category") or "—"
-        prog = f"{b['progress']}%" if b.get("progress") is not None and b["status"] != "待读" else "—"
+        prog = f"{b['progress']}%" if b.get("progress") is not None and b["status"] != "已读完" else ("—" if b["status"] != "已读完" else "100%")
         date = b.get("finishDate") if b["status"] == "已读完" and b.get("finishDate") else (b.get("lastReadDate") or "—")
         lines.append(
             f"| {cover_cell} | {title_cell} | {b['author'] or '—'} | {cat} | {b['status']} | {prog} | {_fmt_duration(b['readingSeconds'])} | {date} |"
@@ -853,7 +944,7 @@ def run(source_dir: Path, repo_root: Path, *, offline=False, refresh_covers=Fals
     s = dataset["stats"]
     print(f"[OK] 数据源：{data_dir.parent}（仅此一个来源）")
     print(f"[OK] 私密书架过滤：剔除 {secret_count} 本（书名与 ID 不进入任何输出与日志）")
-    print(f"[OK] 公开书目：{s['total']} 本（已读完 {s['finished']} / 在读 {s['reading']} / 待读 {s['pending']}），本地封面 {s['coverCount']} 张")
+    print(f"[OK] 公开书目：{s['total']} 本（已读完 {s['finished']} / 在读 {s['reading']} / 闲置 {s['idle']}），本地封面 {s['coverCount']} 张")
     print(f"[OK] 隐私自检通过：想法/书评/划线/笔记/私密评分/userVid/私密书名 零泄露")
     print(f"[OK] 已写入：{json_path.relative_to(repo_root)}、README.md")
     return dataset

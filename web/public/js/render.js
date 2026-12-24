@@ -63,7 +63,7 @@ export function renderStats(el, data, state) {
     { key: '全部', value: stats.total, unit: '本', label: '收录书目', clickable: true },
     { key: '已读完', value: stats.finished, unit: '本', label: '已读完', clickable: true },
     { key: '在读', value: stats.reading, unit: '本', label: '在读', clickable: true },
-    { key: '待读', value: stats.pending, unit: '本', label: '待读', clickable: true },
+    { key: '闲置', value: stats.idle, unit: '本', label: '闲置', clickable: true },
     { key: 'hours', value: fmtHoursValue(ov.totalReadSeconds), unit: '小时', label: `累计阅读 · 共 ${ov.readDays} 天`, clickable: false },
     { key: 'days', value: ov.readDays, unit: '天', label: '阅读天数（微信读书）', clickable: false },
   ];
@@ -85,7 +85,7 @@ export function renderYearTabs(el, years, selectedYear) {
 
 export function renderChips(el, stats, state) {
   if (!stats) return;
-  const counts = { 全部: stats.total, 已读完: stats.finished, 在读: stats.reading, 待读: stats.pending };
+  const counts = { 全部: stats.total, 在读: stats.reading, 闲置: stats.idle, 已读完: stats.finished };
   el.innerHTML = Object.entries(counts).map(([name, n]) => `
     <button type="button" class="chip ${state.status === name ? 'active' : ''}"
             data-status="${esc(name)}">${esc(name)}<span class="chip-count">${n}</span></button>`).join('');
@@ -213,7 +213,10 @@ function progressBlock(b) {
       ${b.readingSeconds > 0 ? `<div class="sub-meta">用时 ${esc(fmtDuration(b.readingSeconds))}</div>` : ''}
     </div>`;
   }
-  return `<div class="pending-meta">书架待读 · 尚未正式开读</div>`;
+  if (b.progress != null && b.progress > 0) {
+    return `<div class="pending-meta">书架闲置中 · 曾翻至 ${esc(b.progress)}%</div>`;
+  }
+  return `<div class="pending-meta">书架闲置中 · 暂未开读</div>`;
 }
 
 export function renderBooks(el, books, view, animate = false) {
@@ -269,7 +272,7 @@ export function renderDrawer(el, book) {
 
   const infoCells = [
     { label: '阅读状态', value: book.status },
-    { label: '阅读进度', value: book.status === '已读完' ? '已完成' : (book.progress != null && book.status !== '待读' ? `${book.progress}%` : '—') },
+    { label: '阅读进度', value: book.status === '已读完' ? '已完成' : (book.progress != null ? `${book.progress}%` : '—') },
     { label: '累计阅读时长', value: fmtDuration(book.readingSeconds) },
     { label: book.status === '已读完' ? '读完日期' : '最近阅读', value: (book.status === '已读完' ? book.finishDate : book.lastReadDate) || '—' },
   ];

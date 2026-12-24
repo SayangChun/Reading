@@ -359,7 +359,7 @@ i.hm-cell { display: inline-block; width: 11px; height: 11px; border-radius: 3px
 .chip.active[data-status="全部"] { background: var(--t1-bg); border-color: var(--t1-bar); color: var(--t1-fg); }
 .chip.active[data-status="已读完"] { background: var(--t2-bg); border-color: var(--t2-bar); color: var(--t2-fg); }
 .chip.active[data-status="在读"] { background: var(--t3-bg); border-color: var(--t3-bar); color: var(--t3-fg); }
-.chip.active[data-status="待读"] { background: var(--t4-bg); border-color: var(--t4-bar); color: var(--t4-fg); }
+.chip.active[data-status="闲置"] { background: var(--t4-bg); border-color: var(--t4-bar); color: var(--t4-fg); }
 .chip-count { opacity: .72; margin-left: 5px; font-size: 11px; }
 
 .selects { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -422,7 +422,7 @@ i.hm-cell { display: inline-block; width: 11px; height: 11px; border-radius: 3px
 }
 .status-badge[data-status="已读完"] { background: var(--badge-read-bg); color: var(--badge-read-fg); border-color: var(--badge-read-bd); }
 .status-badge[data-status="在读"] { background: var(--badge-reading-bg); color: var(--badge-reading-fg); border-color: var(--badge-reading-bd); }
-.status-badge[data-status="待读"] { background: var(--badge-pending-bg); color: var(--badge-pending-fg); border-color: var(--badge-pending-bd); }
+.status-badge[data-status="闲置"] { background: var(--badge-pending-bg); color: var(--badge-pending-fg); border-color: var(--badge-pending-bd); }
 
 .book-body { padding: 12px 14px 13px; display: flex; flex-direction: column; gap: 8px; flex: 1; min-width: 0; }
 .book-info-wrap { min-width: 0; }

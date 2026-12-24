@@ -17,7 +17,8 @@ Reading/
 ├── scripts/
 │   ├── sync_weread.py             # 核心构建器：白名单 + 私密书架剔除 + 血缘/泄露自检 + 封面
 │   ├── update_local.py            # 本机一键拉取最新 weread_backup 并重建（自动处理代理）
-│   └── test_sync_weread.py        # 隐私过滤、时区、泄露拦截单元测试
+│   ├── publish_to_blog.py         # 把脱敏静态站同步到博客仓库 reading/ 子目录
+│   └── test_sync_weread.py        # 隐私过滤、时区、分组状态、泄露拦截单元测试
 ├── README.md                      # 自动生成的简介与无书评书架表（勿手改）
 └── web/                           # 网站（零第三方 npm 依赖）
     ├── package.json               # npm start / npm test
@@ -42,18 +43,25 @@ Reading/
 - 个人身份与资料：`userVid`、`reviewId`、微信昵称、头像、签名 `signature / vDesc`；
 - `progress.book.summary`（当前阅读位置的上下文摘录）；
 - 微信读书「私密书架」标记 `secret == 1` 的书（整本剔除，连统计计数和封面都不进）；
-- 自定义书架分组名、笔记/书签条数、`preferBooks` 的「笔记最多/思考最多」标签、分时段作息分布 `preferTime`。
+- 自定义书架分组名（仅在本地用于推导粗状态，组名绝不写出）、笔记/书签条数、`preferBooks` 的「笔记最多/思考最多」标签、分时段作息分布 `preferTime`。
 
 **会展示（公开或纯量化信息）**
 - 公开书目信息：书名、作者、译者、出版社、出版时间、ISBN、分类、封面、**出版社官方简介 `info.intro`**（页面上明确标注「出版社公开简介」）；
 - 微信读书**社区公开推荐值**（`newRating / 10` 百分比、`newRatingDetail.title` 标签、社区点评人数），不是个人评分；
-- 非私密书的阅读状态（已读完 / 在读 / 待读）、进度百分比、单本阅读时长、读完日期、最近阅读日期；
+- 非私密书的阅读状态（已读完 / 在读 / 闲置）、进度百分比、单本阅读时长、读完日期、最近阅读日期；
 - 聚合统计：累计阅读时长、阅读天数、年度每日阅读热力图、月度阅读时长、一级分类阅读时长分布。
 
-**状态判定口径**（微信读书没有「想读/弃读」字段，只有书架、进度与读完标记）：
-- `已读完`：`shelf.finishReading == 1` 或有 `finishTime` 或在官方 `finishReadingBookIds` 集合中；
-- `在读`：未读完，但进度 `progress >= 1%` 或累计阅读 `>= 5 分钟`，或在官方「读过」集合中；
-- `待读`：未读完且基本未开读（进度 0%、阅读时长不足 5 分钟、不在「读过」集合）的书架书。
+**状态判定口径**（优先看用户在微信读书里建的书架分组名，未分组再辅助看活跃度）：
+1. **书架分组名优先**（读 `shelf.json` 的 `archive` 分组，组名本身不公开）：
+   - 组名含 `藏书 / 闲置 / 待读 / 想读 / 未读 / 未读完 / 囤` → `闲置`（哪怕翻过几页、有点进度也算闲置）；
+   - 组名含 `已看完 / 看完 / 已读完 / 读完 / 已读`（且不含上述否定词）→ `已读完`；
+   - 组名含 `在读 / 正在读 / 在看 / 阅读中` → `在读`（想自定义哪几本「在读」，在微信读书建个名字带「在读」的分组放进去即可）；
+   - 同一本书在多个分组时，优先级 `已读完 > 在读 > 闲置`。
+2. **未放进任何分组（或组名未命中关键词）的书**：
+   - 官方读完标记（`shelf.finishReading == 1` / `finishTime` / 官方 `finishReadingBookIds`）→ `已读完`；
+   - 出现在本周或本月阅读排行（`weekly.json` / `monthly.json` 的 `readLongest`）且有真实阅读时长 → `在读`；
+   - 进度 `>= 10%` 且累计阅读 `>= 30 分钟` → `在读`；
+   - 其余只加进书架、只翻了几分钟的 → `闲置`。
 
 > 日期与热力图全部按**东八区（UTC+8）**计算（微信读书日统计时间戳是东八区零点，直接按 UTC 切日期会错一天）。
 > 少数已读完但已移出书架、且备份里只有 ID 没有书名详情的记录，不会单独出卡片；README 会注明官方读完口径与可展示数的差异。
@@ -111,7 +119,27 @@ cd web && npm test
 
 ---
 
-## 更新线上分享链接（WorkBuddy Sites）
+## 发布到博客 `https://sayangchun.github.io/reading/`（主入口）
+
+博客仓库 `SayangChun/sayangchun.github.io`（本地 `E:/project/blog`）是纯静态 GitHub Pages 站（`.nojekyll`，从 `main` 根目录直接发布）。
+阅读网站以纯静态形式放在博客的 `reading/` 子目录：
+
+```bash
+# 1. 拉最新备份、重建脱敏数据（强制过隐私自检），并同步到 ../blog/reading/
+python scripts/update_local.py --to-blog
+
+# 2. 提交并推送博客仓库（GitHub Pages 自动上线）
+cd ../blog
+git add reading index.html assets/nav.js
+git commit -m "update reading shelf"
+git -c http.sslBackend=openssl push origin main
+```
+
+- 博客左侧导航 `assets/nav.js` 已有「阅读」入口，首页「我的项目」里的链接也指向 `/reading/`。
+- 部署在 `*.github.io` 时前端直接读取 `./data/books.json`，不请求 `/api/*`；所有资源与封面均为相对路径，兼容 `/reading/` 子路径。
+- 本机预览博客子路径效果：在 `E:/project/blog` 起任意静态服务器（如 `python -m http.server 8080`），访问 `http://localhost:8080/reading/`。
+
+## 更新线上分享链接（WorkBuddy Sites，旧入口）
 
 - 线上应用「阅读记录书架」对应目录是 `E:/project/Reading/web`，固定分享链接由平台保持不变。
 - 因为 WorkBuddy 托管沙箱访问 GitHub 不稳定，且源库是私有的，**线上网站直接内置发布时的脱敏快照与封面，运行时不联网抓数据**——稳定、快，也最安全。

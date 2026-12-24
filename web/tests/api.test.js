@@ -49,13 +49,13 @@ test('API 输出严格符合公开字段白名单，不含书评/想法/私密�
     for (const k of Object.keys(b)) {
       assert.ok(ALLOWED_BOOK_KEYS.has(k), `出现非白名单字段 ${k}`);
     }
-    assert.ok(['已读完', '在读', '待读'].includes(b.status));
+    assert.ok(['已读完', '在读', '闲置'].includes(b.status));
     assert.ok(!('review' in b) && !('hasReview' in b) && !('myRating' in b));
   }
 
   // 统计自洽
   assert.equal(ds.stats.total, ds.books.length);
-  assert.equal(ds.stats.finished + ds.stats.reading + ds.stats.pending, ds.books.length);
+  assert.equal(ds.stats.finished + ds.stats.reading + ds.stats.idle, ds.books.length);
 });
 
 test('查询过滤、详情接口与静态回退可用', async () => {

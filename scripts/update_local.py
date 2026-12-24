@@ -64,6 +64,8 @@ def main() -> None:
     ap.add_argument("--source", default=str(sw.default_source_dir()), help="weread_backup 本地检出目录")
     ap.add_argument("--no-pull", action="store_true", help="不拉取远端，直接用本地当前文件构建")
     ap.add_argument("--offline", action="store_true", help="不联网下载封面")
+    ap.add_argument("--to-blog", action="store_true", help="同步到博客仓库 reading/ 子目录（随后自行 commit + push 博客仓库）")
+    ap.add_argument("--blog-root", default=None, help="博客仓库本地路径（默认 ../blog）")
     args = ap.parse_args()
 
     src = Path(args.source).resolve()
@@ -71,9 +73,18 @@ def main() -> None:
         fetch_latest(src)
 
     sw.run(src, Path(__file__).resolve().parents[1], offline=args.offline)
+
+    if args.to_blog:
+        import publish_to_blog  # noqa: E402
+        sys.argv = ["publish_to_blog.py"]
+        if args.blog_root:
+            sys.argv += ["--blog-root", args.blog_root]
+        publish_to_blog.main()
+
     print("\n下一步：")
     print("  本地预览：cd web && npm start  （默认 http://localhost:3000）")
-    print("  线上分享链接：在 WorkBuddy 中确认「发布/更新线上阅读网站」即可覆盖旧版。")
+    print("  更新博客线上书架：https://sayangchun.github.io/reading/")
+    print("    python scripts/publish_to_blog.py 后，到 ../blog 仓库 commit 并 push 即可。")
 
 
 if __name__ == "__main__":

@@ -13,6 +13,10 @@ async function fetchJson(url, signal) {
 
 export async function fetchDataset({ signal } = {}) {
   const bust = `t=${Date.now()}`;
+  // GitHub Pages 纯静态托管没有 /api 接口，直接读本地快照，避免无谓的 404 请求
+  if (/\.github\.io$/i.test(window.location.hostname)) {
+    return fetchJson(`./data/books.json?${bust}`, signal);
+  }
   try {
     const data = await fetchJson(`/api/books?${bust}`, signal);
     if (Array.isArray(data.books) && data.overview) return data;
