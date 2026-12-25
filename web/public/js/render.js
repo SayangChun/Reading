@@ -28,14 +28,6 @@ export function fmtCount(n) {
   return String(v);
 }
 
-const TAG_HUES = ['sage', 'sky', 'apricot', 'lavender', 'rose', 'teal'];
-function hueForCategory(cat) {
-  if (!cat) return 'sage';
-  let h = 0;
-  for (const ch of String(cat)) h = (h * 31 + ch.codePointAt(0)) >>> 0;
-  return TAG_HUES[h % TAG_HUES.length];
-}
-
 function coverSrc(book) {
   if (book.coverLocal) return book.coverLocal; // 相对路径 covers/xxx.jpg，根路径与子路径托管均兼容
   if (book.cover) return book.cover;
@@ -55,26 +47,21 @@ export function renderSkeleton(el, count = 12) {
 }
 
 /* ---------- stats & filters ---------- */
-export function renderStats(el, data, state) {
+export function renderStats(el, data) {
   const stats = data.stats;
   if (!stats) { el.innerHTML = ''; return; }
   const ov = data.overview || { totalReadSeconds: 0, readDays: 0 };
   const items = [
-    { key: '全部', value: stats.total, unit: '本', label: '收录书目', clickable: true },
-    { key: '已读完', value: stats.finished, unit: '本', label: '已读完', clickable: true },
-    { key: '在读', value: stats.reading, unit: '本', label: '在读', clickable: true },
-    { key: '闲置', value: stats.idle, unit: '本', label: '闲置', clickable: true },
-    { key: 'hours', value: fmtHoursValue(ov.totalReadSeconds), unit: '小时', label: `累计阅读 · 共 ${ov.readDays} 天`, clickable: false },
-    { key: 'days', value: ov.readDays, unit: '天', label: '阅读天数（微信读书）', clickable: false },
+    { value: fmtHoursValue(ov.totalReadSeconds), unit: '小时', label: '累计阅读时长' },
+    { value: ov.readDays, unit: '天', label: '累计阅读天数' },
+    { value: stats.total, unit: '本', label: '公开书目' },
+    { value: stats.finished, unit: '本', label: '已读完' },
   ];
-  el.innerHTML = items.map((it) => {
-    const active = it.clickable && state.status === it.key;
-    return `<div class="stat-card ${it.clickable ? 'clickable' : ''} ${active ? 'active' : ''}"
-                 ${it.clickable ? `data-status="${esc(it.key)}" role="button" tabindex="0"` : ''}>
-      <div class="stat-value">${esc(it.value)}<small>${esc(it.unit)}</small></div>
+  el.innerHTML = items.map((it) => `
+    <div class="stat-item">
+      <div class="stat-value">${esc(it.value)}<span class="stat-unit">${esc(it.unit)}</span></div>
       <div class="stat-label">${esc(it.label)}</div>
-    </div>`;
-  }).join('');
+    </div>`).join('');
 }
 
 export function renderYearTabs(el, years, selectedYear) {
@@ -164,6 +151,12 @@ export function renderHeatmap(els, yearObj, dayMap, selectedYear) {
 
   els.wrap.innerHTML =
     `<svg class="heatmap-svg" viewBox="0 0 ${svgW} ${svgH}" width="${svgW}" height="${svgH}" role="img" aria-label="${year} 年每日阅读时长热力图">${parts.join('')}</svg>`;
+  // 窄屏横向滚动时默认定位到最近的月份（右端），避免首屏全是上半年空白
+  requestAnimationFrame(() => {
+    if (els.wrap.scrollWidth > els.wrap.clientWidth) {
+      els.wrap.scrollLeft = els.wrap.scrollWidth;
+    }
+  });
 }
 
 export function renderMonthly(el, yearObj, selectedYear) {
@@ -188,11 +181,12 @@ export function renderCategoryBars(el, catStats) {
     el.innerHTML = '<p class="panel-empty">暂无分类统计数据。</p>';
     return;
   }
-  const maxSec = Math.max(...catStats.map((c) => c.readingSeconds), 1);
-  el.innerHTML = catStats.map((c) => {
+  const top = catStats.slice(0, 6);
+  const maxSec = Math.max(...top.map((c) => c.readingSeconds), 1);
+  el.innerHTML = top.map((c, i) => {
     const pct = Math.max(2, Math.round((c.readingSeconds / maxSec) * 100));
     return `<div class="cat-row">
-      <div class="cat-top"><span class="cat-name">${esc(c.name)}</span><span class="cat-val">${esc(fmtHoursValue(c.readingSeconds))} 小时 · ${esc(c.bookCount)} 本</span></div>
+      <div class="cat-top"><span class="cat-name"><i class="cat-rank">${String(i + 1).padStart(2, '0')}</i>${esc(c.name)}</span><span class="cat-val">${esc(fmtHoursValue(c.readingSeconds))} 小时 · ${esc(c.bookCount)} 本</span></div>
       <div class="cat-track"><div class="cat-fill" style="width:${pct}%"></div></div>
     </div>`;
   }).join('');
@@ -201,22 +195,20 @@ export function renderCategoryBars(el, catStats) {
 /* ---------- bookshelf ---------- */
 function progressBlock(b) {
   if (b.status === '在读') {
-    const p = b.progress != null ? b.progress : 0;
-    return `<div class="prog-wrap">
-      <div class="prog-track"><div class="prog-fill" style="width:${Math.min(100, Math.max(0, p))}%"></div></div>
-      <div class="prog-meta"><span>进度 ${esc(p)}%</span><span>${b.readingSeconds > 0 ? `读了 ${esc(fmtDuration(b.readingSeconds))}` : ''}</span></div>
-    </div>`;
+    const p = Math.min(100, Math.max(0, b.progress != null ? b.progress : 0));
+    return `
+      <div class="state-line accent">在读 · ${p}%</div>
+      <div class="prog-track"><div class="prog-fill" style="width:${p}%"></div></div>`;
   }
   if (b.status === '已读完') {
-    return `<div class="finish-meta">
-      <div class="finish-date">✓ ${b.finishDate ? `${esc(b.finishDate)} 读完` : '已读完'}</div>
-      ${b.readingSeconds > 0 ? `<div class="sub-meta">用时 ${esc(fmtDuration(b.readingSeconds))}</div>` : ''}
-    </div>`;
+    return `
+      <div class="state-line">已读完</div>
+      <div class="state-sub">${b.finishDate ? `${esc(b.finishDate)} 读完` : '已完成阅读'}</div>`;
   }
-  if (b.progress != null && b.progress > 0) {
-    return `<div class="pending-meta">书架闲置中 · 曾翻至 ${esc(b.progress)}%</div>`;
-  }
-  return `<div class="pending-meta">书架闲置中 · 暂未开读</div>`;
+  const sub = b.progress != null && b.progress > 0 ? `曾读至 ${b.progress}%` : '暂未开读';
+  return `
+    <div class="state-line muted">闲置</div>
+    <div class="state-sub faint">${esc(sub)}</div>`;
 }
 
 export function renderBooks(el, books, view, animate = false) {
@@ -225,10 +217,7 @@ export function renderBooks(el, books, view, animate = false) {
     <article class="book-card ${animate ? '' : 'no-anim'}" data-id="${esc(b.id)}" tabindex="0" role="button"
              ${animate ? `style="animation-delay:${Math.min(index, 12) * 20}ms"` : ''}
              aria-label="查看《${esc(b.title)}》详情">
-      <div class="cover-wrap">
-        <span class="status-badge" data-status="${esc(b.status)}">${esc(b.status)}</span>
-        ${coverHtml(b)}
-      </div>
+      <div class="cover-wrap">${coverHtml(b)}</div>
       <div class="book-body">
         <div class="book-info-wrap">
           <div class="book-title" title="${esc(b.title)}">${esc(b.title)}</div>
@@ -236,8 +225,8 @@ export function renderBooks(el, books, view, animate = false) {
         </div>
         <div class="book-progress-box">${progressBlock(b)}</div>
         <div class="card-bottom">
-          <span class="category-tag" data-hue="${hueForCategory(b.category)}">${esc(b.category || '未分类')}</span>
-          ${b.recommend != null ? `<span class="recommend-tag" title="微信读书公开推荐值">推荐 ${esc(b.recommend)}%</span>` : '<span></span>'}
+          <span class="cat-text">${esc(b.category || '未分类')}</span>
+          ${b.recommend != null ? `<span class="recommend-inline" title="微信读书公开推荐值">推荐值 ${esc(b.recommend)}%</span>` : ''}
         </div>
       </div>
       <span class="row-arrow" aria-hidden="true">›</span>
@@ -278,7 +267,6 @@ export function renderDrawer(el, book) {
   ];
 
   const metaRows = [
-    book.publisher ? ['出版社', book.publisher] : null,
     book.publishDate ? ['出版时间', book.publishDate] : null,
     book.isbn ? ['ISBN', book.isbn] : null,
     book.categoryFull ? ['分类', book.categoryFull] : null,
@@ -286,11 +274,20 @@ export function renderDrawer(el, book) {
   ].filter(Boolean);
 
   el.innerHTML = `
-    <div class="drawer-head"><button type="button" class="drawer-close" aria-label="关闭详情">×</button></div>
+    <div class="drawer-head">
+      <span class="drawer-head-title">书籍详情</span>
+      <button type="button" class="drawer-close" aria-label="关闭详情" title="关闭">×</button>
+    </div>
     <div class="drawer-body">
-      ${cover}
-      <h2 class="detail-title">${esc(book.title)}</h2>
-      <p class="detail-author">${esc(book.author || '作者未记录')}${book.translator ? ` · ${esc(book.translator)} 译` : ''}</p>
+      <div class="detail-hero">
+        ${cover}
+        <div class="detail-hero-info">
+          <span class="detail-status" data-status="${esc(book.status)}">${esc(book.status)}</span>
+          <h2 class="detail-title">${esc(book.title)}</h2>
+          <p class="detail-author">${esc(book.author || '作者未记录')}${book.translator ? ` · ${esc(book.translator)} 译` : ''}</p>
+          ${book.publisher ? `<p class="detail-publisher">${esc(book.publisher)}</p>` : ''}
+        </div>
+      </div>
 
       ${book.recommend != null ? `<div class="recommend-box">
         <div class="recommend-left">
@@ -312,7 +309,7 @@ export function renderDrawer(el, book) {
       <div class="detail-intro">${esc(book.intro)}</div>` : ''}
 
       <div class="detail-links">
-        ${book.url ? `<a class="primary-link" href="${esc(book.url)}" target="_blank" rel="noopener noreferrer">在微信读书查看 ↗</a>` : ''}
+        ${book.url ? `<a class="primary-link" href="${esc(book.url)}" target="_blank" rel="noopener noreferrer">在微信读书中查看 ↗</a>` : ''}
       </div>
       <p class="drawer-privacy-note">个人书评、想法、划线与笔记不会在此展示。</p>
     </div>`;

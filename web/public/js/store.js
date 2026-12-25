@@ -23,19 +23,19 @@ const PARAM = {
 };
 
 export const SORT_OPTIONS = [
-  { value: 'default', label: '默认 · 在读优先' },
-  { value: 'recent', label: '最近在读' },
+  { value: 'default', label: '默认排序' },
+  { value: 'recent', label: '最近阅读' },
   { value: 'finish', label: '最近读完' },
-  { value: 'duration', label: '阅读时长最长' },
-  { value: 'recommend', label: '推荐值最高' },
+  { value: 'duration', label: '时长最长' },
+  { value: 'recommend', label: '推荐最高' },
   { value: 'title', label: '按书名' },
 ];
 
 export const RECOMMEND_OPTIONS = [
   { value: 0, label: '全部推荐值' },
-  { value: 80, label: '推荐值 80% 以上' },
-  { value: 70, label: '推荐值 70% 以上' },
-  { value: 60, label: '推荐值 60% 以上' },
+  { value: 80, label: '推荐 ≥80%' },
+  { value: 70, label: '推荐 ≥70%' },
+  { value: 60, label: '推荐 ≥60%' },
 ];
 
 const VALID_STATUS = new Set(['全部', '已读完', '在读', '闲置']);

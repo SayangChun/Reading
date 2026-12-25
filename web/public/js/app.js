@@ -22,11 +22,16 @@ let loading = false;
 let lastFocus = null;
 
 /* ---------- theme ---------- */
-const THEME_KEY = 'reading-theme-v2'; // v2 起默认浅色柔彩主题（不复用 v1 自动写入的 dark 缓存）
+const THEME_KEY = 'reading-theme-v2';
+const SUN_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>';
+const MOON_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>';
 function applyTheme(theme, persist = true) {
   document.documentElement.dataset.theme = theme;
-  els.themeToggle.textContent = theme === 'dark' ? '☀' : '☾';
+  els.themeToggle.innerHTML = theme === 'dark' ? SUN_SVG : MOON_SVG;
   els.themeToggle.title = theme === 'dark' ? '切换到浅色' : '切换到深色';
+  els.themeToggle.setAttribute('aria-label', els.themeToggle.title);
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  if (metaTheme) metaTheme.setAttribute('content', theme === 'dark' ? '#0e0e10' : '#f4f5f7');
   if (persist) {
     try { localStorage.setItem(THEME_KEY, theme); } catch { /* ignore */ }
   }
@@ -153,13 +158,6 @@ function bindEvents() {
     if (target) store.setState({ status: target.dataset.status });
   };
   els.chips.addEventListener('click', onStatusClick);
-  els.stats.addEventListener('click', onStatusClick);
-  els.stats.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' || e.key === ' ') {
-      const target = e.target.closest('[data-status]');
-      if (target) { e.preventDefault(); store.setState({ status: target.dataset.status }); }
-    }
-  });
 
   els.yearTabs.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-year]');
