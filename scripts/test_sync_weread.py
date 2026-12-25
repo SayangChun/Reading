@@ -208,8 +208,11 @@ class SyncWereadTest(unittest.TestCase):
             # 分类偏好只保留一级分类
             self.assertEqual([c["name"] for c in ds["categoryStats"]], ["个人成长"])
 
-            # 没有笔记/想法相关 UI 文案出现在 README
+            # README 只保留入口与聚合概览：不出现书评区，也不逐本罗列书目表格
             self.assertNotIn("## 书评", readme_or(ds))
+            self.assertNotIn("## 书架", readme_or(ds))
+            for b in ds["books"]:
+                self.assertNotIn(b["title"], readme_or(ds))
 
     def test_leak_gate_blocks_smuggled_review(self):
         with tempfile.TemporaryDirectory() as tmp:

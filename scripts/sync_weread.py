@@ -46,7 +46,6 @@ from pathlib import Path
 TZ_CN = dt.timezone(dt.timedelta(hours=8))
 
 PUBLIC_REPO_URL = "https://github.com/SayangChun/Reading"
-REPO_RAW_BASE = "https://raw.githubusercontent.com/SayangChun/Reading/main"
 DEFAULT_SITE_URL = "https://sayangchun.github.io/reading/"
 SOURCE_REPO_NAME = "SayangChun/weread_backup"
 
@@ -834,16 +833,6 @@ def _fmt_hours(seconds: int) -> str:
     return f"{h:.1f}" if h < 100 else f"{h:.0f}"
 
 
-def _fmt_duration(seconds: int) -> str:
-    if not seconds or seconds <= 0:
-        return "—"
-    if seconds < 3600:
-        return f"{max(1, round(seconds / 60))} 分钟"
-    h = seconds // 3600
-    m = round((seconds % 3600) / 60)
-    return f"{h} 小时 {m} 分" if m else f"{h} 小时"
-
-
 def render_readme(dataset: dict, site_url: str = DEFAULT_SITE_URL) -> str:
     s = dataset["stats"]
     ov = dataset["overview"]
@@ -851,55 +840,32 @@ def render_readme(dataset: dict, site_url: str = DEFAULT_SITE_URL) -> str:
     lines = [
         "# 阅读记录",
         "",
-        f"> 在线网站（主展示入口）：**[阅读记录书架 ↗]({site_url})**  ",
-        f"> 数据唯一来源：微信读书备份 `{meta['sourceName']}`，经脱敏后同步。",
+        f"完整书架、筛选与阅读统计请访问在线网站：**[阅读记录书架 ↗]({site_url})**",
         "",
-        "> **隐私说明**：本页与网站只展示公开书籍信息（封面、书名、作者、分类、出版社、简介、微信读书公开推荐值）"
-        "和阅读状态 / 进度 / 时长统计，**不展示个人书评、想法、划线或笔记**；微信读书里标记为「私密书架」的书也已自动剔除。",
-        "",
-        "---",
+        f"数据唯一来源：微信读书私有备份 `{meta['sourceName']}`，经自动脱敏后同步。",
         "",
         "## 阅读概览",
         "",
-        f"- 书架展示：**{s['total']}** 本（已读完 **{s['finished']}** · 在读 **{s['reading']}** · 闲置 **{s['idle']}**）",
-        "- 状态判定：优先按微信读书书架分组名判断（藏书/闲置类分组 → 闲置，看完/读完类分组 → 已读完，在读类分组 → 在读）；未分组书籍结合官方读完标记、本周/本月阅读排行与实质阅读进度判定。",
+        f"- 公开书架：**{s['total']}** 本（已读完 **{s['finished']}** · 在读 **{s['reading']}** · 闲置 **{s['idle']}**）",
         f"- 微信读书累计阅读：**{_fmt_hours(ov['totalReadSeconds'])}** 小时 · **{ov['readDays']}** 天",
     ]
     if ov["officialFinishedCount"] and ov["officialFinishedCount"] != s["finished"]:
         lines.append(
-            f"- 注：微信读书官方口径读完 **{ov['officialFinishedCount']}** 本；"
-            f"其中 {ov['officialFinishedCount'] - s['finished']} 本已移出书架且本地备份无书目详情，下方仅列出可还原详情的 {s['finished']} 本。"
+            f"- 注：微信读书官方口径读完 **{ov['officialFinishedCount']}** 本，"
+            f"其中 {ov['officialFinishedCount'] - s['finished']} 本已移出书架且无本地书目详情，网站当前展示可还原详情的 {s['finished']} 本。"
         )
     lines += [
         f"- 数据备份时间：{meta['backupAt'] or '未知'}（东八区）",
         "",
-        "## 书架",
+        "## 说明",
         "",
-        "| 封面 | 书名 | 作者 | 分类 | 状态 | 进度 | 阅读时长 | 读完 / 最近阅读 |",
-        "| --- | --- | --- | --- | --- | --- | --- | --- |",
-    ]
-    for b in dataset["books"]:
-        cover_src = ""
-        if b.get("coverLocal"):
-            cover_src = f"{REPO_RAW_BASE}/{b['coverLocal']}"
-        elif b.get("cover"):
-            cover_src = b["cover"]
-        cover_cell = f'<img src="{html.escape(cover_src, quote=True)}" width="42" alt="封面">' if cover_src else "—"
-        title_cell = f"[{b['title'].replace('|', '\\|')}]({b['url']})" if b.get("url") else b["title"].replace("|", "\\|")
-        cat = b.get("category") or "—"
-        prog = f"{b['progress']}%" if b.get("progress") is not None and b["status"] != "已读完" else ("—" if b["status"] != "已读完" else "100%")
-        date = b.get("finishDate") if b["status"] == "已读完" and b.get("finishDate") else (b.get("lastReadDate") or "—")
-        lines.append(
-            f"| {cover_cell} | {title_cell} | {b['author'] or '—'} | {cat} | {b['status']} | {prog} | {_fmt_duration(b['readingSeconds'])} | {date} |"
-        )
-
-    lines += [
+        "- 网站展示公开书目信息（封面、书名、作者、分类、出版社公开简介、微信读书公开推荐值）与阅读状态 / 进度 / 时长统计，支持按状态、分类筛选与搜索。",
+        "- 不展示个人书评、想法、划线、笔记或个人评分；微信读书里标记为「私密书架」的书已整本剔除。",
         "",
         "---",
         "",
-        f"_网站代码与公开快照见仓库 [`web/`]({PUBLIC_REPO_URL}/tree/main/web)；"
-        f"个人原始笔记与划线仅保存在私有仓库 `{meta['sourceName']}`。_  ",
-        "_本页由 GitHub Action 自动生成，请勿手动编辑。_",
+        f"_网站代码与公开快照见 [`web/`]({PUBLIC_REPO_URL}/tree/main/web)，构建与隐私规则见 [`SETUP.md`]({PUBLIC_REPO_URL}/blob/main/SETUP.md)。_  ",
+        "_本页由 `scripts/sync_weread.py` 自动生成，请勿手动编辑。_",
         "",
     ]
     return "\n".join(lines)

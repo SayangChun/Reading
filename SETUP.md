@@ -4,7 +4,7 @@
 
 - **唯一数据源**：`SayangChun/weread_backup`（**私有**，存了微信读书全部划线、想法、笔记）。
   不再从 `yuedujilu_backup` 或任何其他渠道（含 Google Books API、`BOOK.db`）取数据。
-- **主展示入口是在线网站**，README 只是指向网站的简介和纯公开书架表，**不再有书评区**。
+- **主展示入口是在线网站**，README 只是指向网站的简介和聚合阅读概览（不罗列具体书目），**不再有书评区**。
 - **隐私红线**：网站上不出现个人书评 / 想法 / 划线 / 笔记 / 个人评分 / 签名头像 / 私密书架书籍。
 
 ---
@@ -19,7 +19,7 @@ Reading/
 │   ├── update_local.py            # 本机一键拉取最新 weread_backup 并重建（自动处理代理）
 │   ├── publish_to_blog.py         # 把脱敏静态站同步到博客仓库 reading/ 子目录
 │   └── test_sync_weread.py        # 隐私过滤、时区、分组状态、泄露拦截单元测试
-├── README.md                      # 自动生成的简介与无书评书架表（勿手改）
+├── README.md                      # 自动生成的网站入口与聚合概览（无书评、不列书目，勿手改）
 └── web/                           # 网站（零第三方 npm 依赖）
     ├── package.json               # npm start / npm test
     ├── server.js                  # Node HTTP 服务（读本地脱敏快照，运行时不出外网）
