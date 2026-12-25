@@ -13,9 +13,10 @@
 
 ```
 Reading/
-├── .github/workflows/sync.yml     # 定时/手动同步工作流（只 checkout weread_backup）
+├── .github/workflows/sync.yml     # 云端全链路同步工作流（Reading + 博客 reading/，定时/手动/上游触发）
 ├── scripts/
 │   ├── sync_weread.py             # 核心构建器：白名单 + 私密书架剔除 + 血缘/泄露自检 + 封面
+│   ├── auto_sync_publish.py       # 全链路编排：拉源 → 自检构建 → 推 Reading → 推博客 reading/（幂等）
 │   ├── update_local.py            # 本机一键拉取最新 weread_backup 并重建（自动处理代理）
 │   ├── publish_to_blog.py         # 把脱敏静态站同步到博客仓库 reading/ 子目录
 │   └── test_sync_weread.py        # 隐私过滤、时区、分组状态、泄露拦截单元测试
@@ -104,40 +105,61 @@ cd web && npm test
 
 ---
 
-## 自动更新（默认方案：本机定时脚本 + WorkBuddy 定时自动化，无需任何 Token）
+## 自动更新（默认方案：GitHub Actions 云端全自动，无需电脑开机）
 
-已创建 WorkBuddy 定时任务「阅读书架自动同步（weread_backup → 博客 /reading）」（`automationId: e3bd2c96-f7fd-43d8-829c-2ec7c2603900`），
-**每天北京时间 10:30**（在 `weread_backup` 凌晨 02:23 云端备份之后）自动执行：
+2026-12-25 起默认迁移到 **GitHub Actions 云端全链路**（原 WorkBuddy 本机定时任务 `e3bd2c96-f7fd-43d8-829c-2ec7c2603900` 已暂停，仅留作手动兜底）。
+
+### 云端链路
+
+```
+weread_backup 备份 Action（每天北京 02:23，UTC 18:23）
+    │  备份并推送成功后，workflow_dispatch 立即通知（需在 weread_backup 配 SYNC_TOKEN）
+    ▼
+Reading 的 sync.yml（并发组串行；另有每天北京 04:00 / 10:30 两次 cron 兜底 + 手动 Run）
+    1. checkout 三个仓库（Reading、weread_backup → source/、博客 → blog/）
+    2. 先跑 python scripts/test_sync_weread.py 与 node --test web/tests/api.test.js（含真实源隐私断言）
+    3. python scripts/auto_sync_publish.py --source source --blog-root blog
+       · sync_weread.run() 三道隐私防线（白名单 + 血缘校验 + 泄露扫描），自检不过退出码 2，绝不推送；
+       · 幂等：内容无实质变化时不制造空提交；上次未推成功的提交自动补推；
+       · Reading 只暂存 README.md、web/public/data/books.json、web/public/covers（推 main 用 GITHUB_TOKEN）；
+       · 博客只把脱敏静态站写进 blog/reading 且只 `git add -- reading`（推 main 用 SYNC_TOKEN，触发 Pages 发布）。
+```
+
+### 首次配置（只需在网页配一次 Secret）
+
+1. 创建 **fine-grained Personal Access Token**（GitHub → 右上角头像 → **Settings** → 最底部 **Developer settings** → **Personal access tokens** → **Fine-grained tokens** → **Generate new token**）：
+   - **Token name**：随意，如 `reading-cloud-sync`
+   - **Expiration**：建议 1 年（fine-grained PAT 最长 1 年，到期前 GitHub 会发邮件提醒，更新同名 Secret 即可）
+   - **Repository access**：选 **Only select repositories**，同时勾选这三个仓库：
+     `SayangChun/weread_backup`、`SayangChun/Reading`、`SayangChun/sayangchun.github.io`（**三个都要勾，漏勾博客仓库会导致推博客 403**）
+   - **Permissions → Repository permissions**：
+     - `Contents`：选 **Read and write**（读私有源库 + 推两个公开库）
+     - `Actions`：选 **Read and write**（让上游 `weread_backup` 能调用 `workflow_dispatch` 即时触发本工作流）
+2. 打开 `SayangChun/Reading` → **Settings → Secrets and variables → Actions → New repository secret**：
+   - Name：`SYNC_TOKEN`
+   - Secret：粘贴上面的 PAT → **Add secret**
+3. （可选但推荐，实现「备份完立刻发布」）把**同一个 PAT** 也加到 `SayangChun/weread_backup` → **Settings → Secrets and variables → Actions**：
+   - Name：`SYNC_TOKEN`（同名，值相同）
+   - 不配也没关系：`weread_backup` 会跳过即时通知，`Reading` 每天北京时间 04:00 与 10:30 的两次定时兜底仍会更新。
+4. 验证：打开 `https://github.com/SayangChun/Reading/actions/workflows/sync.yml` → **Run workflow** 手动跑一次，全绿即生效；也可看徽章确认。
+
+### 失败与隐私行为
+
+- **`SYNC_TOKEN` 未配置 / 过期 / 权限不足**：工作流直接失败（红色 + GitHub 邮件通知），不会推送任何文件（公开仓库日志里也不打印任何秘密内容）。
+- **隐私自检 / 血缘校验不通过**：`auto_sync_publish.py` 退出码 2，工作流失败，两个公开仓库都不会收到任何提交。
+- **PAT 过期时间**：fine-grained PAT 到期只会导致后续 Action 失败停更，**绝不会**因此泄露私有源数据；续期后更新两个仓库的 `SYNC_TOKEN` 即可。
+
+### 本机脚本作为手动兜底（已不参与定时）
+
+本机仍保留同样逻辑的脚本，电脑本地需要手动同步时可执行：
 
 ```bash
 python E:/project/Reading/scripts/auto_sync_publish.py
 ```
 
-`scripts/auto_sync_publish.py` 的行为保证：
 - 只从私有库 `weread_backup` `fetch` + `merge --ff-only`（直连/沙箱代理失败自动切本机 Clash `127.0.0.1:7890` + openssl）；
-- 运行 `sync_weread.run()` 强制做三道隐私防线，**自检不过直接退出（退出码 2），绝不推送任何文件**；
-- 幂等：除时间戳外内容没变时沿用旧 `generatedAt`，两个仓库都不会产生空提交；
-- Reading 仓库只暂存 `web/public/data/books.json`、`web/public/covers`、`README.md`；博客仓库只暂存 `reading/` 目录（绝不 `git add -A`，不碰博客里的本地未提交文件）；
-- 上次 commit 后 push 失败的提交会在下次自动补推；错过某次定时（电脑关机/WorkBuddy 未开）也不丢数据，下次按最新全量快照自动对齐。
-
-手动想立刻同步一次，随时运行上面那句命令（也可以直接在当前对话里说「同步阅读网站」）。前提：电脑开机且 WorkBuddy 客户端在运行；本机 git 凭据对三个仓库有访问权限。
-
-## GitHub Action 自动同步（可选云端方案，需配 Secret）
-
-> 当前默认由上面的本机定时任务负责全链路更新（含博客推送）。下面的云端 Action 目前只更新 `Reading` 仓库数据，且未配 `SOURCE_TOKEN` 时会安全跳过。
-
-`weread_backup` 是私有库，因此 GitHub Actions 跨仓库 checkout 需要令牌：
-
-1. 准备一个对 `weread_backup` 有 `repo` 读取权限的 GitHub Personal Access Token（fine-grained PAT 只授权 `weread_backup` 一个仓库的 Contents Read 即可）。
-2. 打开 `SayangChun/Reading` → **Settings → Secrets and variables → Actions → New repository secret**：
-   - Name：`SOURCE_TOKEN`
-   - Secret：填入上面的 PAT。
-3. 到 `Actions → Sync Reading Website → Run workflow` 手动跑一次验证。
-
-**没配 `SOURCE_TOKEN` 时**：工作流打印一条 warning 后绿色跳过（不报错刷屏，也不会用空数据覆盖现有网站文件）。
-**隐私自检失败时**：工作流直接失败（红色），且**不会提交任何文件**到公开仓库。
-
-> `weread_backup` 自己的备份 Action 每天 UTC 18:23（北京时间次日 02:23）跑一次；本仓库云端同步 Action 每天 UTC 16:00 跑一次（可选，未配 Secret 自动跳过）。
+- 同样强制三道隐私自检、幂等无变化不提交、博客只动 `reading/` 目录，不碰本地未提交文件；
+- 平时不要与云端同时手动跑（云端有 `concurrency` 串行保护，本机没有），需要临时恢复本机定时任务时在 WorkBuddy 自动化面板把已暂停的任务重新启用即可。
 
 ---
 

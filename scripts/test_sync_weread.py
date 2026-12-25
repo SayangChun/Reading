@@ -290,7 +290,7 @@ class SyncWereadTest(unittest.TestCase):
                 sw.validate_source(yuedujilu)
 
     def test_real_source_if_available(self):
-        real = Path("E:/project/weread_backup")
+        real = sw.default_source_dir()
         if not (real / "data" / "shelf.json").is_file():
             self.skipTest("本机没有 weread_backup")
         with tempfile.TemporaryDirectory() as tmp:

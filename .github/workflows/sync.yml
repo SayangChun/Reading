@@ -1,16 +1,25 @@
 name: Sync Reading Website
 
-# 唯一数据源：私有仓库 SayangChun/weread_backup（含全部划线、想法，切勿改公开）。
-# 每天北京时间 00:00（UTC 16:00）拉取备份，生成「脱敏后的公开数据 + 封面」：
-#   - web/public/data/books.json （网站公开快照，严格白名单字段）
-#   - web/public/covers/         （仅用源 JSON 里的 cover URL 下载的封面）
-#   - README.md                  （无书评的简介与书架入口）
-# 隐私自检不过会让整个工作流失败且不提交任何文件；源库不可达（缺 SOURCE_TOKEN）则安全跳过。
+# 云端全自动同步（不依赖本机开机）：
+#   weread_backup（私有源库，只读）→ 强制脱敏自检 + 单元/接口测试
+#   → 推送 Reading（README.md + books.json + covers）
+#   → 同步并推送博客 sayangchun.github.io 的 reading/ 子目录（GitHub Pages 自动上线）。
+#
+# 触发方式：
+#   1) 上游 weread_backup 每天备份成功后 workflow_dispatch 即时触发（需在 weread_backup 也配同名 SYNC_TOKEN）；
+#   2) 本仓库每天两次 cron 兜底（北京 04:00、10:30；即便不配第二个 Secret 也能稳定日更）；
+#   3) Actions 页面手动 Run workflow。
+#
+# 必需的 Secret：SYNC_TOKEN（fine-grained PAT，详细权限见 SETUP.md）。
+# 隐私红线：不改 sync_weread.py 的白名单 / 血缘校验 / 泄露扫描；自检不过立即失败且不推送任何文件。
 
 on:
   schedule:
-    - cron: "0 16 * * *"
+    - cron: "0 20 * * *"   # 北京时间 04:00（上游备份 02:23 之后，避开 cron 排队高峰）
+    - cron: "30 2 * * *"   # 北京时间 10:30（二次兜底，幂等无变化不提交）
   workflow_dispatch: {}
+  repository_dispatch:
+    types: [weread_backup_updated]
 
 permissions:
   contents: write
@@ -20,54 +29,88 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build:
+  sync-and-publish:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
+      - name: 检查 SYNC_TOKEN 是否已配置
+        shell: bash
+        env:
+          SYNC_TOKEN: ${{ secrets.SYNC_TOKEN }}
+        run: |
+          if [ -z "$SYNC_TOKEN" ]; then
+            echo "::error title=缺少 SYNC_TOKEN::请在 Reading → Settings → Secrets and variables → Actions 添加 SYNC_TOKEN（需能读 weread_backup、写 sayangchun.github.io，详见 SETUP.md）。本次未改动任何文件。"
+            exit 1
+          fi
+
       - name: Checkout Reading（本仓库）
         uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Checkout weread_backup（私有数据源，只读）
+        uses: actions/checkout@v4
+        with:
+          repository: SayangChun/weread_backup
+          path: source
+          ref: main
+          token: ${{ secrets.SYNC_TOKEN }}
+          fetch-depth: 1
+
+      - name: Checkout 博客仓库 sayangchun.github.io
+        uses: actions/checkout@v4
+        with:
+          repository: SayangChun/sayangchun.github.io
+          path: blog
+          ref: main
+          token: ${{ secrets.SYNC_TOKEN }}
+          fetch-depth: 1
 
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
-      - name: Checkout weread_backup（唯一数据源）
-        id: source_checkout
-        continue-on-error: true
-        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
         with:
-          repository: SayangChun/weread_backup
-          path: source
-          token: ${{ secrets.SOURCE_TOKEN || github.token }}
-          fetch-depth: 1
+          node-version: "22"
 
-      - name: 校验数据源可用性
-        id: guard
+      - name: 配置 git 提交身份（仅本次 runner）
+        shell: bash
         run: |
-          if [ -f source/data/shelf.json ] && [ -f source/data/manifest.json ] && [ -f source/data/readdata/overall.json ]; then
-            echo "source_ok=true" >> "$GITHUB_OUTPUT"
-            echo "::notice::weread_backup 检出成功，开始脱敏同步。"
-          else
-            echo "source_ok=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::未能检出私有源库 SayangChun/weread_backup。若源库保持私有，请在 Reading → Settings → Secrets and variables → Actions 添加 SOURCE_TOKEN（对 weread_backup 有 repo 读取权限的 PAT）。本次安全跳过，保留现有文件。"
-          fi
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config --global commit.gpgsign false
 
-      - name: 生成脱敏数据、封面与 README（含强制隐私自检，不过则中止）
-        if: steps.guard.outputs.source_ok == 'true'
-        run: |
-          python scripts/sync_weread.py --source source --repo-root . --workers 6
-
-      - name: 对生成结果运行单元测试与接口测试
-        if: steps.guard.outputs.source_ok == 'true'
+      - name: 运行单元测试与接口测试（含真实源隐私断言）
+        shell: bash
+        env:
+          WEREAD_SOURCE: ${{ github.workspace }}/source
         run: |
           python scripts/test_sync_weread.py
           node --test web/tests/api.test.js
 
-      - name: 提交公开产物
-        if: steps.guard.outputs.source_ok == 'true'
-        uses: stefanzweifel/git-auto-commit-action@v5
-        with:
-          commit_message: "chore: auto-sync sanitized reading data from weread_backup"
-          file_pattern: "README.md web/public/data/books.json web/public/covers/"
-          commit_user_name: "reading-sync-bot"
-          commit_user_email: "reading-sync@users.noreply.github.com"
+      - name: 拉取最新源 → 脱敏自检 → 推送 Reading 与博客 reading/
+        shell: bash
+        env:
+          WEREAD_SOURCE: ${{ github.workspace }}/source
+        run: |
+          set -o pipefail
+          python scripts/auto_sync_publish.py --source source --blog-root blog | tee sync_summary.log
+
+      - name: 写入运行摘要
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "## 📚 阅读网站云端同步"
+            echo ""
+            if [ -f sync_summary.log ]; then
+              grep -E "^\[OK\] 源备份时间|^\[RESULT\]|^\[SUMMARY\]|隐私自检" sync_summary.log || true
+            else
+              echo "- 在同步步骤之前中止（通常是 Secret 未配置或前置测试未通过），公开仓库未被修改。"
+            fi
+            echo ""
+            echo "线上地址：https://sayangchun.github.io/reading/"
+          } >> "$GITHUB_STEP_SUMMARY"
