@@ -1,28 +1,28 @@
 {
   "schema": 2,
-  "generatedAt": "2026-12-25 10:34:24+08:00",
+  "generatedAt": "2026-12-26 07:04:59+08:00",
   "meta": {
     "sourceName": "SayangChun/weread_backup",
-    "backupAt": "2026-12-25 07:05",
+    "backupAt": "2026-12-26 07:04",
     "skillVersion": "1.0.7",
     "publicRepo": "https://github.com/SayangChun/Reading",
     "timezone": "Asia/Shanghai (UTC+8)",
     "privacyNote": "仅展示公开书目信息与聚合阅读统计，不含个人书评、想法、划线、笔记及私密书架书籍。"
   },
   "overview": {
-    "totalReadSeconds": 107760,
-    "readDays": 65,
+    "totalReadSeconds": 109994,
+    "readDays": 66,
     "registDate": "2020-03-10",
     "officialFinishedCount": 8,
     "officialReadCount": 36
   },
   "stats": {
-    "total": 10,
-    "finished": 7,
+    "total": 11,
+    "finished": 8,
     "reading": 3,
     "idle": 0,
-    "onShelf": 7,
-    "coverCount": 10
+    "onShelf": 3,
+    "coverCount": 11
   },
   "categoryStats": [
     {
@@ -32,7 +32,7 @@
     },
     {
       "name": "文学",
-      "readingSeconds": 21332,
+      "readingSeconds": 23519,
       "bookCount": 17
     },
     {
@@ -47,7 +47,7 @@
     },
     {
       "name": "医学健康",
-      "readingSeconds": 3012,
+      "readingSeconds": 3015,
       "bookCount": 1
     },
     {
@@ -59,8 +59,8 @@
   "years": [
     {
       "year": 2026,
-      "seconds": 107747,
-      "days": 73,
+      "seconds": 109981,
+      "days": 74,
       "monthlySeconds": [
         0,
         0,
@@ -73,7 +73,7 @@
         4926,
         55425,
         34875,
-        12484
+        14718
       ]
     },
     {
@@ -265,7 +265,8 @@
       "2026-12-21": 2579,
       "2026-12-22": 4644,
       "2026-12-23": 1558,
-      "2026-12-24": 3649
+      "2026-12-24": 3653,
+      "2026-12-25": 2230
     },
     "2025": {},
     "2024": {},
@@ -293,12 +294,12 @@
       "coverLocal": "covers/3300047367.jpg",
       "recommend": 70.6,
       "recommendTitle": "值得一读",
-      "recommendCount": 3113,
+      "recommendCount": 3117,
       "status": "在读",
-      "progress": 25,
-      "readingSeconds": 8116,
+      "progress": 41,
+      "readingSeconds": 10303,
       "finishDate": null,
-      "lastReadDate": "2026-12-24",
+      "lastReadDate": "2026-12-25",
       "intro": "本书为川端康成诺贝尔文学奖获奖作品《雪国》独立短篇。",
       "url": "https://weread.qq.com/book-detail?type=1&v=04932050813ab7900g0179b5",
       "onShelf": true
@@ -317,7 +318,7 @@
       "coverLocal": "covers/43697528.jpg",
       "recommend": 86.3,
       "recommendTitle": "好评如潮",
-      "recommendCount": 7908,
+      "recommendCount": 7909,
       "status": "在读",
       "progress": 14,
       "readingSeconds": 8827,
@@ -365,7 +366,7 @@
       "coverLocal": "covers/41355404.jpg",
       "recommend": 75.2,
       "recommendTitle": "值得一读",
-      "recommendCount": 1669,
+      "recommendCount": 1672,
       "status": "已读完",
       "progress": 99,
       "readingSeconds": 41190,
@@ -373,7 +374,31 @@
       "lastReadDate": "2026-12-23",
       "intro": "如果你现在手上有一个亿，那你还会不会继续工作？如果你说“会”，说明你正在做着自己喜欢的事。如果你说“不会”，说明你对这份工作早已厌倦。我们在财务困境中挣扎的主要原因是：在学校里学习多年，却没有学到任何关于金钱方面的知识。其结果是，我们只知道为金钱而工作，但从来不学着让金钱为我们工作。本书初版发行于1992年，作者在书中向读者发出了灵魂拷问：你是要钱还是要生活？我们拼命工作，换来了我们真正想要的吗？人生中无比重要的40年，在工作和加班中度过，这样的生活质量能好吗？这本书并不是一本理财书，因为它的出版，引发了如火如荼的FIRE（财务自由，提前退休）运动，近年来在中国也掀起热潮。很多人开始践行书中的理论，根据书中提出的九个步骤，理清工作、财务与生活的关系。收入不等于财富，从现在开始，反思你的消费观，学习使用结算表，让积累成为一种习惯，迅速攒够一年生活费的25倍，每年靠4%的理财收益，就能实现35岁前退休的愿望。让自己多掌握20年的生命，不再被压力巨大的工作束缚，摆脱职场和金钱的奴役，以自己热爱的方式去享受生活，去做真正喜欢的事情，重新找回自我。",
       "url": "https://weread.qq.com/book-detail?type=1&v=50932c207277088c5095c38",
-      "onShelf": true
+      "onShelf": false
+    },
+    {
+      "id": "24965201",
+      "title": "平凡的世界（全三册）",
+      "author": "路遥",
+      "translator": null,
+      "publisher": "北京出版集团北京十月文艺出版社",
+      "publishDate": "2017-05-31",
+      "isbn": "9787530216781",
+      "category": "精品小说",
+      "categoryFull": "精品小说-年代小说",
+      "cover": "https://cdn.weread.qq.com/weread/cover/61/yuewen_24965201/t6_yuewen_249652011682413401.jpg",
+      "coverLocal": "covers/24965201.jpg",
+      "recommend": 92.9,
+      "recommendTitle": "神作",
+      "recommendCount": 134019,
+      "status": "已读完",
+      "progress": 0,
+      "readingSeconds": 0,
+      "finishDate": "2026-11-15",
+      "lastReadDate": null,
+      "intro": "茅盾文学奖皇冠上的明珠。激励亿万读者的不朽经典。深受老师和学生喜爱的新课标必读书。路遥获得了这个世界里数以亿计的普通人的尊敬和崇拜，他沟通了这个世界的人们和地球人类的情感。",
+      "url": "https://weread.qq.com/book-detail?type=1&v=18832880717cf0511881c78",
+      "onShelf": false
     },
     {
       "id": "25469764",
@@ -461,7 +486,7 @@
       "coverLocal": "covers/3300193158.jpg",
       "recommend": 86.6,
       "recommendTitle": "好评如潮",
-      "recommendCount": 2149,
+      "recommendCount": 2151,
       "status": "已读完",
       "progress": 97,
       "readingSeconds": 7005,
@@ -469,7 +494,7 @@
       "lastReadDate": "2026-12-21",
       "intro": "如果你还在为K线图心跳加速、每天追涨杀跌，那你可能不是在理财，而是在给股市“打零工”。\n当连楼下阿姨都开始打听“买了就能涨的代码”时，是时候清醒了——理财不是赌运气，而是一场需要用“企业经营思维”来面对的长期事业。\n这里没有“一夜暴富”的秘诀，也不推荐任何“神秘牛股”。相反，它会带你彻底摆脱散户心态，搭建一套即使你断开网络、环球旅行一整年，也能持续稳健增值的财富系统。",
       "url": "https://weread.qq.com/book-detail?type=1&v=d84323b0813abb1f3g018d8f",
-      "onShelf": true
+      "onShelf": false
     },
     {
       "id": "3300204806",
@@ -483,9 +508,9 @@
       "categoryFull": "精品小说-情感小说",
       "cover": "https://cdn.weread.qq.com/weread/cover/38/cpplatform_twa44k2d8x5vmdmm4dczq2/t6_cpplatform_twa44k2d8x5vmdmm4dczq21778496386.jpg",
       "coverLocal": "covers/3300204806.jpg",
-      "recommend": 70.2,
+      "recommend": 70.4,
       "recommendTitle": null,
-      "recommendCount": 182,
+      "recommendCount": 185,
       "status": "已读完",
       "progress": 0,
       "readingSeconds": 3601,
@@ -493,7 +518,7 @@
       "lastReadDate": "2026-10-18",
       "intro": "“中国现代言情小说的开山祖师”张资平经典力作，一部关于爱、欲望与屈辱的人性悲剧。吉轩与馨儿，一对青梅竹马的姨表兄妹，在情窦初开的年纪许下无声的誓言。然而四年的分离，足以让一切面目全非——当他捧回大学毕业证书，她却已躺进哥哥的婚床。母亲的哀求、祖母的眼泪、妹妹的天真，以及那个让他既痛恨又无法割舍的女人，编织成一张无处可逃的网。在那个血缘相近即被视为禁忌的年代，他们的爱情从一开始就注定了屈服的结局。张资平以惊人的心理洞察力，将人物内心的挣扎、悔恨与欲望层层剥开，让这部近百年前的小说，至今读来仍令人心惊。",
       "url": "https://weread.qq.com/book-detail?type=1&v=49832100813abb680g016919",
-      "onShelf": true
+      "onShelf": false
     },
     {
       "id": "3300227059",
@@ -507,9 +532,9 @@
       "categoryFull": "文学-纪实文学",
       "cover": "https://cdn.weread.qq.com/weread/cover/48/cpplatform_kqva7fkjwbghtbnwugufdx/t6_cpplatform_kqva7fkjwbghtbnwugufdx1787562330.jpg",
       "coverLocal": "covers/3300227059.jpg",
-      "recommend": 81.9,
+      "recommend": 82.0,
       "recommendTitle": "脍炙人口",
-      "recommendCount": 533,
+      "recommendCount": 537,
       "status": "已读完",
       "progress": 81,
       "readingSeconds": 1493,
@@ -517,7 +542,7 @@
       "lastReadDate": "2026-10-18",
       "intro": "一个走遍世界、追过日食流星、见过世间奇景的人，却把最珍贵的目光，留给了黟县古村柿子树上的一只甲虫，和苏州同里屋檐下的一场夜雨。\n这是「猴面包的树」写给现代人的两封慢生活情书。\n在盛夏的宏村，她提一瓶米酒绕村闲逛，坐在稻田里看红蜻蜓漫天飞舞，跟着村民舞鱼灯从南湖走到月沼；在同里的河边老屋，他推开落地玻璃门就能跳进绿水，在南园茶社二楼听一曲《莺莺拜月》，一个“步”字要唱四遍，仿佛崔莺莺踮脚走来。他在网师园听古琴《阳关三叠》，在沧浪亭的瓢泼大雨里浑身湿透、疯疯癫癫地唱“一蓑烟雨任平生”。\n这不是一本教你去哪儿打卡的攻略。当所有人一个时间段恨不得把眼睛、耳朵、手脚都占满，得了一种“无法安静的病”，这本书却在讲述一件更奢侈的事——如何把心从人身上收回来，重新放在事情上；如何在930亿光年的宇宙面前，与自己那份“接近于无”的渺小和解；如何理解朋友那句醍醐灌顶的话：拥有一切和一切都不想要，感觉是一样的。\n读完它，你或许会想立刻关掉手机，去看一只甲虫如何爬上树枝，去听一场只属于自己的雨。因为当人什么都不想要的那一刻——他反而拥有了一切。",
       "url": "https://weread.qq.com/book-detail?type=1&v=33d32770813abbf31g019ff3",
-      "onShelf": true
+      "onShelf": false
     }
   ]
 }
