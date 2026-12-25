@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * 阅读记录 · 网站服务（零第三方依赖）
+ * 读书无禁区 · 网站服务（零第三方依赖）
  *
  * 数据只来自本地脱敏快照 web/public/data/books.json（由 scripts/sync_weread.py 从
  * weread_backup 生成并做过隐私自检），封面来自本地 web/public/covers/。
@@ -222,7 +222,7 @@ function createServer() {
 
 if (require.main === module) {
   createServer().listen(PORT, '0.0.0.0', () => {
-    console.log(`[server] 阅读记录运行在 http://0.0.0.0:${PORT}`);
+    console.log(`[server] 读书无禁区运行在 http://0.0.0.0:${PORT}`);
   });
 }
 

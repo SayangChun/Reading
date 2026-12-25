@@ -1,6 +1,6 @@
-# 阅读记录
+# 读书无禁区
 
-完整书架、筛选与阅读统计请访问在线网站：**[阅读记录书架 ↗](https://sayangchun.github.io/reading/)**
+完整书架、筛选与阅读统计请访问在线网站：**[读书无禁区 ↗](https://sayangchun.github.io/reading/)**
 
 数据唯一来源：微信读书私有备份 `SayangChun/weread_backup`，经自动脱敏后同步。
 

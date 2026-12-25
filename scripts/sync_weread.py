@@ -838,9 +838,9 @@ def render_readme(dataset: dict, site_url: str = DEFAULT_SITE_URL) -> str:
     ov = dataset["overview"]
     meta = dataset["meta"]
     lines = [
-        "# 阅读记录",
+        "# 读书无禁区",
         "",
-        f"完整书架、筛选与阅读统计请访问在线网站：**[阅读记录书架 ↗]({site_url})**",
+        f"完整书架、筛选与阅读统计请访问在线网站：**[读书无禁区 ↗]({site_url})**",
         "",
         f"数据唯一来源：微信读书私有备份 `{meta['sourceName']}`，经自动脱敏后同步。",
         "",
