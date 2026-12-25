@@ -44,12 +44,14 @@ def make_fixture(root: Path) -> Path:
              "cover": "", "finishReading": 0, "readUpdateTime": 0, "secret": 0},
             {"bookId": "777", "title": "本周在读未分组书", "author": "作者庚", "category": "文学",
              "cover": "", "finishReading": 0, "readUpdateTime": 0, "secret": 0},
+            {"bookId": "888", "title": "藏书但读了大半", "author": "作者辛", "category": "文学",
+             "cover": "", "finishReading": 0, "readUpdateTime": 1797865900, "secret": 0},
             {"bookId": secret_id, "title": "绝密私密书架书名XYZ", "author": "私密作者",
              "category": "私密分类", "cover": "https://cdn.weread.qq.com/secret.jpg",
              "finishReading": 0, "readUpdateTime": 1797000000, "secret": 1},
         ],
         "archive": [
-            {"name": "藏书", "bookIds": ["333"]},
+            {"name": "藏书", "bookIds": ["333", "888"]},
             {"name": "私人书单分组名AAA", "bookIds": ["666"]},
         ],
     })
@@ -96,6 +98,8 @@ def make_fixture(root: Path) -> Path:
     write_json(data / "books" / "333.json", book_obj("333", "藏书组闲置书", "", {"progress": 4, "readingTime": 600}))
     write_json(data / "books" / "666.json", book_obj("666", "未识别组名的书", "", {"progress": 1, "readingTime": 100}))
     write_json(data / "books" / "777.json", book_obj("777", "本周在读未分组书", "", {"progress": 1, "readingTime": 120}))
+    # 888 在「藏书」分组（内部分类判闲置），但进度 68%（读了大半）→ 公开主页保留并归为在读
+    write_json(data / "books" / "888.json", book_obj("888", "藏书但读了大半", "公开简介八", {"progress": 68, "readingTime": 5400}))
     write_json(data / "readdata" / "weekly.json", {
         "readLongest": [
             {"book": {"bookId": "333", "title": "藏书组闲置书"}, "readTime": 500},
@@ -159,8 +163,11 @@ class SyncWereadTest(unittest.TestCase):
             ids = {b["id"] for b in ds["books"]}
             self.assertNotIn("SECRET999", ids)  # secret=1 剔除
             self.assertIn("444", ids)           # 已移出书架但读完的书保留
-            self.assertIn("555", ids)           # readLongest 里可还原的公开书补入
+            self.assertIn("888", ids)           # 读了大半（68%）的藏书保留并归为在读
+            for hidden in ("333", "666", "555"):
+                self.assertNotIn(hidden, ids)   # 闲置低进度书不进入公开快照
             self.assertEqual(ds["stats"]["total"], len(ids))
+            self.assertEqual(ds["stats"]["idle"], 0)
 
             blob = json.dumps(ds, ensure_ascii=False) + readme
             for forbidden in [
@@ -170,6 +177,7 @@ class SyncWereadTest(unittest.TestCase):
                 "私密个人签名VDesc", "私密签名signature", "381228955", "reviewidsecret001",
                 "私人书单分组名AAA", "笔记最多", "旧数据源书评绝不能出现", "myRating",
                 "偏好下午阅读", "notesCount", "noteCount", "reviewCount",
+                "藏书组闲置书", "未识别组名的书", "读最久补全书",  # 被隐藏的闲置书连书名都不进公开产物
             ]:
                 self.assertNotIn(forbidden, blob, f"泄露了：{forbidden}")
 
@@ -191,12 +199,22 @@ class SyncWereadTest(unittest.TestCase):
 
             self.assertEqual(by_id["111"]["status"], "已读完")
             self.assertEqual(by_id["222"]["status"], "在读")    # 未分组：进度 12% 且 >=30 分钟
-            self.assertEqual(by_id["333"]["status"], "闲置")    # 「藏书」组优先于 4% 进度与周排行
-            self.assertEqual(by_id["666"]["status"], "闲置")    # 未识别组名回退：仅 1% / 100 秒 → 闲置
             self.assertEqual(by_id["777"]["status"], "在读")    # 未分组：本周阅读排行有真实时长
             self.assertEqual(by_id["444"]["status"], "已读完")  # 已移出书架但有官方读完标记
-            self.assertEqual(by_id["555"]["status"], "闲置")    # 仅历史总榜、当前未分组且无近期活跃 → 闲置
+            self.assertEqual(by_id["888"]["status"], "在读")    # 读了大半（>=50%）的藏书保留并按在读展示
+            for hidden in ("333", "666", "555"):
+                self.assertNotIn(hidden, by_id)                 # 纯闲置书不公开
+            self.assertEqual(ds["stats"]["idle"], 0)
             self.assertEqual(ds["stats"]["idle"] + ds["stats"]["reading"] + ds["stats"]["finished"], ds["stats"]["total"])
+
+            # 内部状态分类函数仍准确识别「闲置」；公开准入规则再把它挡在外面
+            self.assertEqual(sw.status_of("333", None, {"progress": 4, "readingTime": 600}, set(),
+                                          group_status="闲置", recent_active_ids={"333"}), "闲置")
+            self.assertEqual(sw.status_of("666", None, {"progress": 1, "readingTime": 100}, set()), "闲置")
+            self.assertTrue(sw.is_public_shelf_book("已读完", 0))
+            self.assertTrue(sw.is_public_shelf_book("在读", 12))
+            self.assertTrue(sw.is_public_shelf_book("闲置", 50))
+            self.assertFalse(sw.is_public_shelf_book("闲置", 49))
 
             # 1794716902 在 UTC 是 2026-11-15 04:28:22，东八区仍是 2026-11-15
             self.assertEqual(by_id["111"]["finishDate"], "2026-11-15")
@@ -282,7 +300,10 @@ class SyncWereadTest(unittest.TestCase):
             self.assertNotIn("数据结构与算法：Java版", raw)
             self.assertNotIn("ZenithChunyang", raw)
             self.assertNotIn("review", raw.lower().replace("read", ""))
-            self.assertGreater(len(ds["books"]), 20)
+            self.assertGreaterEqual(len(ds["books"]), 5)
+            self.assertLess(len(ds["books"]), 30)
+            self.assertTrue(all(b["status"] in ("已读完", "在读") for b in ds["books"]))
+            self.assertEqual(ds["stats"]["idle"], 0)
 
 
 def readme_or(ds):

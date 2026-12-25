@@ -71,7 +71,9 @@ ALLOWED_TOP_KEYS = frozenset({
     "schema", "generatedAt", "meta", "overview", "stats", "categoryStats",
     "years", "heatmaps", "books",
 })
-ALLOWED_STATUSES = ("已读完", "在读", "闲置")
+ALLOWED_STATUSES = ("已读完", "在读", "闲置")  # 内部分类允许三态
+PUBLIC_STATUSES = ("已读完", "在读")            # 公开产物只允许这两态
+PUBLIC_SHELF_MIN_PROGRESS = 50                  # 读了大半：进度 >= 50% 的闲置书也保留
 
 STATUS_ORDER = {"在读": 0, "已读完": 1, "闲置": 2}
 
@@ -325,6 +327,16 @@ def status_of(
     return "闲置"
 
 
+def is_public_shelf_book(status: str, progress: int | None) -> bool:
+    """公开主页准入规则：只放「已读完」「在读」与「读了大半（进度 >= 50%）」的书。
+
+    其余判定为「闲置」的低进度书属于当下不重要的藏书，不进入公开 JSON / 封面 / README。
+    """
+    if status in PUBLIC_STATUSES:
+        return True
+    return progress is not None and progress >= PUBLIC_SHELF_MIN_PROGRESS
+
+
 def build_dataset(src, source_dir: Path) -> dict:
     shelf = src["shelf"]
     overall = src["overall"]
@@ -436,6 +448,11 @@ def build_dataset(src, source_dir: Path) -> dict:
             group_status=group_status_map.get(bid),
             recent_active_ids=recent_active_ids,
         )
+        # 主页只放读完、正在读、读了大半的书；纯闲置书连公开快照与封面都不进
+        if not is_public_shelf_book(st, progress):
+            continue
+        if st not in PUBLIC_STATUSES:
+            st = "在读"  # 进度 >= 50% 但在藏书/闲置分组的「读了大半」书，按在读展示
         if st != "已读完":
             finish_ts = 0
         finish_date = ts_date(finish_ts) if finish_ts else None
@@ -700,6 +717,9 @@ def localize_covers(dataset: dict, covers_dir: Path, repo_root: Path, *, offline
             if p.name not in referenced_files:
                 p.unlink()
 
+    # 同步清理封面缓存索引里已被移除（如不再公开的闲置书）的条目
+    valid_ids = {b["id"] for b in dataset["books"]}
+    state = {k: v for k, v in state.items() if k in valid_ids}
     state_path.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     dataset["stats"]["coverCount"] = sum(1 for b in dataset["books"] if b.get("coverLocal"))
 
@@ -715,8 +735,8 @@ def validate_schema_whitelist(dataset: dict) -> None:
         extra = set(b.keys()) - ALLOWED_BOOK_KEYS
         if extra:
             raise PrivacyLeakError(f"第 {i} 本书出现非白名单字段：{sorted(extra)}")
-        if b["status"] not in ALLOWED_STATUSES:
-            raise PrivacyLeakError(f"第 {i} 本书状态非法：{b['status']}")
+        if b["status"] not in PUBLIC_STATUSES:
+            raise PrivacyLeakError(f"第 {i} 本书状态不允许公开（只能是已读完/在读）：{b['status']}")
 
 
 def verify_provenance(dataset: dict, src) -> None:
@@ -846,7 +866,7 @@ def render_readme(dataset: dict, site_url: str = DEFAULT_SITE_URL) -> str:
         "",
         "## 阅读概览",
         "",
-        f"- 公开书架：**{s['total']}** 本（已读完 **{s['finished']}** · 在读 **{s['reading']}** · 闲置 **{s['idle']}**）",
+        f"- 主页展示书目：**{s['total']}** 本（在读 **{s['reading']}** · 已读完 **{s['finished']}**）",
         f"- 微信读书累计阅读：**{_fmt_hours(ov['totalReadSeconds'])}** 小时 · **{ov['readDays']}** 天",
     ]
     if ov["officialFinishedCount"] and ov["officialFinishedCount"] != s["finished"]:
@@ -859,7 +879,8 @@ def render_readme(dataset: dict, site_url: str = DEFAULT_SITE_URL) -> str:
         "",
         "## 说明",
         "",
-        "- 网站展示公开书目信息（封面、书名、作者、分类、出版社公开简介、微信读书公开推荐值）与阅读状态 / 进度 / 时长统计，支持按状态、分类筛选与搜索。",
+        f"- 主页只收录已读完、正在读或读了大半（进度 ≥ {PUBLIC_SHELF_MIN_PROGRESS}%）的书；仅加书架而未深入阅读的闲置书不展示。",
+        "- 网站展示公开书目信息（封面、书名、作者、分类、出版社公开简介、微信读书公开推荐值）与阅读进度，支持按状态、分类筛选与搜索。",
         "- 不展示个人书评、想法、划线、笔记或个人评分；微信读书里标记为「私密书架」的书已整本剔除。",
         "",
         "---",
@@ -919,7 +940,7 @@ def run(source_dir: Path, repo_root: Path, *, offline=False, refresh_covers=Fals
     s = dataset["stats"]
     print(f"[OK] 数据源：{data_dir.parent}（仅此一个来源）")
     print(f"[OK] 私密书架过滤：剔除 {secret_count} 本（书名与 ID 不进入任何输出与日志）")
-    print(f"[OK] 公开书目：{s['total']} 本（已读完 {s['finished']} / 在读 {s['reading']} / 闲置 {s['idle']}），本地封面 {s['coverCount']} 张")
+    print(f"[OK] 公开书架：{s['total']} 本（在读 {s['reading']} / 已读完 {s['finished']}），本地封面 {s['coverCount']} 张")
     print(f"[OK] 隐私自检通过：想法/书评/划线/笔记/私密评分/userVid/私密书名 零泄露")
     print(f"[OK] 已写入：{json_path.relative_to(repo_root)}、README.md")
     return dataset

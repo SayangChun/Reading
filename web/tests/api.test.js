@@ -49,9 +49,10 @@ test('API 输出严格符合公开字段白名单，不含书评/想法/私密�
     for (const k of Object.keys(b)) {
       assert.ok(ALLOWED_BOOK_KEYS.has(k), `出现非白名单字段 ${k}`);
     }
-    assert.ok(['已读完', '在读', '闲置'].includes(b.status));
+    assert.ok(['已读完', '在读'].includes(b.status), '公开快照不应包含闲置书');
     assert.ok(!('review' in b) && !('hasReview' in b) && !('myRating' in b));
   }
+  assert.equal(ds.stats.idle, 0);
 
   // 统计自洽
   assert.equal(ds.stats.total, ds.books.length);

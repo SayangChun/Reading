@@ -19,7 +19,7 @@ import json
 import shutil
 from pathlib import Path
 
-ALLOWED_STATUSES = {"已读完", "在读", "闲置"}
+ALLOWED_STATUSES = {"已读完", "在读"}
 FORBIDDEN_KEYS = {
     "review", "reviews", "myReviews", "myRating", "highlights", "highlight",
     "markText", "abstract", "summary", "noteCount", "userVid", "signature",
@@ -67,7 +67,7 @@ def sync_to_blog(blog_root: Path, public_dir: Path) -> dict:
 
     s = ds["stats"]
     print(f"[OK] 已同步脱敏网站到：{target}")
-    print(f"     书目 {s['total']}（已读完 {s['finished']} / 在读 {s['reading']} / 闲置 {s['idle']}），封面 {s.get('coverCount', 0)} 张")
+    print(f"     公开书架 {s['total']}（在读 {s['reading']} / 已读完 {s['finished']}），封面 {s.get('coverCount', 0)} 张")
     return ds
 
 

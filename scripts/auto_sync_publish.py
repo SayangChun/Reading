@@ -236,7 +236,7 @@ def main() -> int:
     print(f"[RESULT] 博客：{blog_status}")
 
     print(
-        f"\n[SUMMARY] 公开书目 {s['total']}（已读完 {s['finished']} / 在读 {s['reading']} / 闲置 {s['idle']}）；"
+        f"\n[SUMMARY] 公开书架 {s['total']}（在读 {s['reading']} / 已读完 {s['finished']}）；"
         f"源备份 {bak_after}；Reading: {reading_status}；博客: {blog_status}"
     )
     print("[ONLINE] https://sayangchun.github.io/reading/ （GitHub Pages 推送后约 1 分钟内生效）")

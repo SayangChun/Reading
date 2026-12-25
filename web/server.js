@@ -67,7 +67,7 @@ function queryBooks(books, query = {}) {
     return true;
   });
 
-  const rank = { 在读: 0, 已读完: 1, 闲置: 2 };
+  const rank = { 在读: 0, 已读完: 1 };
   if (sort === 'recommend') {
     out = out.slice().sort((a, b) => (b.recommend ?? -1) - (a.recommend ?? -1) || collator.compare(a.title, b.title));
   } else if (sort === 'title') {

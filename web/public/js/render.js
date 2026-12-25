@@ -72,7 +72,7 @@ export function renderYearTabs(el, years, selectedYear) {
 
 export function renderChips(el, stats, state) {
   if (!stats) return;
-  const counts = { 全部: stats.total, 在读: stats.reading, 闲置: stats.idle, 已读完: stats.finished };
+  const counts = { 全部: stats.total, 在读: stats.reading, 已读完: stats.finished };
   el.innerHTML = Object.entries(counts).map(([name, n]) => `
     <button type="button" class="chip ${state.status === name ? 'active' : ''}"
             data-status="${esc(name)}">${esc(name)}<span class="chip-count">${n}</span></button>`).join('');

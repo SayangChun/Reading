@@ -38,7 +38,7 @@ export const RECOMMEND_OPTIONS = [
   { value: 60, label: '推荐 ≥60%' },
 ];
 
-const VALID_STATUS = new Set(['全部', '已读完', '在读', '闲置']);
+const VALID_STATUS = new Set(['全部', '已读完', '在读']);
 
 function readUrl() {
   const p = new URLSearchParams(window.location.search);
@@ -71,7 +71,7 @@ function writeUrl(state) {
 }
 
 const collator = new Intl.Collator('zh-CN');
-const STATUS_RANK = { 在读: 0, 已读完: 1, 闲置: 2 };
+const STATUS_RANK = { 在读: 0, 已读完: 1 };
 
 /** 与后端 server.js queryBooks 保持一致的筛选 / 排序逻辑，本地即时执行 */
 export function select(state, books) {
