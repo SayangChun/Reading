@@ -1,16 +1,16 @@
 {
   "schema": 2,
-  "generatedAt": "2026-12-25 10:26:58+08:00",
+  "generatedAt": "2026-12-25 10:34:24+08:00",
   "meta": {
     "sourceName": "SayangChun/weread_backup",
-    "backupAt": "2026-12-24 14:47",
+    "backupAt": "2026-12-25 07:05",
     "skillVersion": "1.0.7",
     "publicRepo": "https://github.com/SayangChun/Reading",
     "timezone": "Asia/Shanghai (UTC+8)",
     "privacyNote": "仅展示公开书目信息与聚合阅读统计，不含个人书评、想法、划线、笔记及私密书架书籍。"
   },
   "overview": {
-    "totalReadSeconds": 105701,
+    "totalReadSeconds": 107760,
     "readDays": 65,
     "registDate": "2020-03-10",
     "officialFinishedCount": 8,
@@ -27,12 +27,12 @@
   "categoryStats": [
     {
       "name": "个人成长",
-      "readingSeconds": 45842,
+      "readingSeconds": 45844,
       "bookCount": 6
     },
     {
       "name": "文学",
-      "readingSeconds": 19684,
+      "readingSeconds": 21332,
       "bookCount": 17
     },
     {
@@ -59,7 +59,7 @@
   "years": [
     {
       "year": 2026,
-      "seconds": 105688,
+      "seconds": 107747,
       "days": 73,
       "monthlySeconds": [
         0,
@@ -73,7 +73,7 @@
         4926,
         55425,
         34875,
-        10425
+        12484
       ]
     },
     {
@@ -265,7 +265,7 @@
       "2026-12-21": 2579,
       "2026-12-22": 4644,
       "2026-12-23": 1558,
-      "2026-12-24": 1590
+      "2026-12-24": 3649
     },
     "2025": {},
     "2024": {},
@@ -282,7 +282,7 @@
     {
       "id": "3300047367",
       "title": "雪国",
-      "author": "川端康成",
+      "author": "[日]川端康成",
       "translator": null,
       "publisher": "南海出版公司",
       "publishDate": "2022-12-28",
@@ -291,12 +291,12 @@
       "categoryFull": "文学-外国文学",
       "cover": "https://cdn.weread.qq.com/weread/cover/73/cpplatform_2u94arubg512sjvwkr4ef5/t6_cpplatform_2u94arubg512sjvwkr4ef51675254765.jpg",
       "coverLocal": "covers/3300047367.jpg",
-      "recommend": 70.5,
+      "recommend": 70.6,
       "recommendTitle": "值得一读",
-      "recommendCount": 3110,
+      "recommendCount": 3113,
       "status": "在读",
-      "progress": 21,
-      "readingSeconds": 6485,
+      "progress": 25,
+      "readingSeconds": 8116,
       "finishDate": null,
       "lastReadDate": "2026-12-24",
       "intro": "本书为川端康成诺贝尔文学奖获奖作品《雪国》独立短篇。",
@@ -317,7 +317,7 @@
       "coverLocal": "covers/43697528.jpg",
       "recommend": 86.3,
       "recommendTitle": "好评如潮",
-      "recommendCount": 7906,
+      "recommendCount": 7908,
       "status": "在读",
       "progress": 14,
       "readingSeconds": 8827,
@@ -365,7 +365,7 @@
       "coverLocal": "covers/41355404.jpg",
       "recommend": 75.2,
       "recommendTitle": "值得一读",
-      "recommendCount": 1670,
+      "recommendCount": 1669,
       "status": "已读完",
       "progress": 99,
       "readingSeconds": 41190,
@@ -389,7 +389,7 @@
       "coverLocal": "covers/25469764.jpg",
       "recommend": 76.6,
       "recommendTitle": "值得一读",
-      "recommendCount": 23099,
+      "recommendCount": 23101,
       "status": "已读完",
       "progress": 0,
       "readingSeconds": 0,
@@ -413,7 +413,7 @@
       "coverLocal": "covers/3300064234.jpg",
       "recommend": 84.0,
       "recommendTitle": "脍炙人口",
-      "recommendCount": 8335,
+      "recommendCount": 8336,
       "status": "已读完",
       "progress": 0,
       "readingSeconds": 0,
@@ -459,9 +459,9 @@
       "categoryFull": "经济理财-财经",
       "cover": "https://cdn.weread.qq.com/weread/cover/49/cpplatform_jrrakdumq2spjkp1rpppnf/t6_cpplatform_jrrakdumq2spjkp1rpppnf1769065270.jpg",
       "coverLocal": "covers/3300193158.jpg",
-      "recommend": 86.7,
+      "recommend": 86.6,
       "recommendTitle": "好评如潮",
-      "recommendCount": 2147,
+      "recommendCount": 2149,
       "status": "已读完",
       "progress": 97,
       "readingSeconds": 7005,
@@ -509,7 +509,7 @@
       "coverLocal": "covers/3300227059.jpg",
       "recommend": 81.9,
       "recommendTitle": "脍炙人口",
-      "recommendCount": 531,
+      "recommendCount": 533,
       "status": "已读完",
       "progress": 81,
       "readingSeconds": 1493,
