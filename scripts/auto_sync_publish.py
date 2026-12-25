@@ -34,6 +34,8 @@ import publish_to_blog  # noqa: E402
 
 CLASH_HOST = "127.0.0.1"
 CLASH_PORT = 7890
+# 仅 Windows 需要绕开 schannel 走 openssl；Linux（如 GitHub Actions Ubuntu）git 编译为 gnutls，传 openssl 会直接 fatal
+SSL_BACKEND_CFG = ["http.sslBackend=openssl"] if os.name == "nt" else []
 
 
 def port_open(host: str, port: int, timeout: float = 1.5) -> bool:
@@ -76,12 +78,12 @@ def git_net(repo: Path, args: list[str], timeout: int = 180) -> subprocess.Compl
             [
                 f"http.proxy=http://{CLASH_HOST}:{CLASH_PORT}",
                 f"https.proxy=http://{CLASH_HOST}:{CLASH_PORT}",
-                "http.sslBackend=openssl",
+                *SSL_BACKEND_CFG,
             ],
             False,
         ))
-    attempts.append(("direct-no-env-proxy", ["http.sslBackend=openssl"], True))
-    attempts.append(("default-env", ["http.sslBackend=openssl"], False))
+    attempts.append(("direct-no-env-proxy", list(SSL_BACKEND_CFG), True))
+    attempts.append(("default-env", list(SSL_BACKEND_CFG), False))
 
     last: subprocess.CompletedProcess | None = None
     for label, cfg, drop in attempts:
