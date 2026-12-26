@@ -1,17 +1,17 @@
 {
   "schema": 2,
-  "generatedAt": "2026-12-26 07:04:59+08:00",
+  "generatedAt": "2026-12-27 06:02:23+08:00",
   "meta": {
     "sourceName": "SayangChun/weread_backup",
-    "backupAt": "2026-12-26 07:04",
+    "backupAt": "2026-12-27 06:01",
     "skillVersion": "1.0.7",
     "publicRepo": "https://github.com/SayangChun/Reading",
     "timezone": "Asia/Shanghai (UTC+8)",
     "privacyNote": "仅展示公开书目信息与聚合阅读统计，不含个人书评、想法、划线、笔记及私密书架书籍。"
   },
   "overview": {
-    "totalReadSeconds": 109994,
-    "readDays": 66,
+    "totalReadSeconds": 111659,
+    "readDays": 67,
     "registDate": "2020-03-10",
     "officialFinishedCount": 8,
     "officialReadCount": 36
@@ -32,7 +32,7 @@
     },
     {
       "name": "文学",
-      "readingSeconds": 23519,
+      "readingSeconds": 25153,
       "bookCount": 17
     },
     {
@@ -59,8 +59,8 @@
   "years": [
     {
       "year": 2026,
-      "seconds": 109981,
-      "days": 74,
+      "seconds": 111646,
+      "days": 75,
       "monthlySeconds": [
         0,
         0,
@@ -73,7 +73,7 @@
         4926,
         55425,
         34875,
-        14718
+        16383
       ]
     },
     {
@@ -266,7 +266,8 @@
       "2026-12-22": 4644,
       "2026-12-23": 1558,
       "2026-12-24": 3653,
-      "2026-12-25": 2230
+      "2026-12-25": 2258,
+      "2026-12-26": 1637
     },
     "2025": {},
     "2024": {},
@@ -294,12 +295,12 @@
       "coverLocal": "covers/3300047367.jpg",
       "recommend": 70.6,
       "recommendTitle": "值得一读",
-      "recommendCount": 3117,
+      "recommendCount": 3122,
       "status": "在读",
-      "progress": 41,
-      "readingSeconds": 10303,
+      "progress": 49,
+      "readingSeconds": 11937,
       "finishDate": null,
-      "lastReadDate": "2026-12-25",
+      "lastReadDate": "2026-12-26",
       "intro": "本书为川端康成诺贝尔文学奖获奖作品《雪国》独立短篇。",
       "url": "https://weread.qq.com/book-detail?type=1&v=04932050813ab7900g0179b5",
       "onShelf": true
@@ -318,7 +319,7 @@
       "coverLocal": "covers/43697528.jpg",
       "recommend": 86.3,
       "recommendTitle": "好评如潮",
-      "recommendCount": 7909,
+      "recommendCount": 7913,
       "status": "在读",
       "progress": 14,
       "readingSeconds": 8827,
@@ -342,7 +343,7 @@
       "coverLocal": "covers/3300114108.jpg",
       "recommend": 82.9,
       "recommendTitle": "脍炙人口",
-      "recommendCount": 644,
+      "recommendCount": 645,
       "status": "在读",
       "progress": 99,
       "readingSeconds": 3581,
@@ -390,7 +391,7 @@
       "coverLocal": "covers/24965201.jpg",
       "recommend": 92.9,
       "recommendTitle": "神作",
-      "recommendCount": 134019,
+      "recommendCount": 134030,
       "status": "已读完",
       "progress": 0,
       "readingSeconds": 0,
@@ -414,7 +415,7 @@
       "coverLocal": "covers/25469764.jpg",
       "recommend": 76.6,
       "recommendTitle": "值得一读",
-      "recommendCount": 23101,
+      "recommendCount": 23099,
       "status": "已读完",
       "progress": 0,
       "readingSeconds": 0,
@@ -438,7 +439,7 @@
       "coverLocal": "covers/3300064234.jpg",
       "recommend": 84.0,
       "recommendTitle": "脍炙人口",
-      "recommendCount": 8336,
+      "recommendCount": 8338,
       "status": "已读完",
       "progress": 0,
       "readingSeconds": 0,
@@ -486,7 +487,7 @@
       "coverLocal": "covers/3300193158.jpg",
       "recommend": 86.6,
       "recommendTitle": "好评如潮",
-      "recommendCount": 2151,
+      "recommendCount": 2159,
       "status": "已读完",
       "progress": 97,
       "readingSeconds": 7005,
@@ -510,7 +511,7 @@
       "coverLocal": "covers/3300204806.jpg",
       "recommend": 70.4,
       "recommendTitle": null,
-      "recommendCount": 185,
+      "recommendCount": 186,
       "status": "已读完",
       "progress": 0,
       "readingSeconds": 3601,
@@ -532,9 +533,9 @@
       "categoryFull": "文学-纪实文学",
       "cover": "https://cdn.weread.qq.com/weread/cover/48/cpplatform_kqva7fkjwbghtbnwugufdx/t6_cpplatform_kqva7fkjwbghtbnwugufdx1787562330.jpg",
       "coverLocal": "covers/3300227059.jpg",
-      "recommend": 82.0,
+      "recommend": 81.9,
       "recommendTitle": "脍炙人口",
-      "recommendCount": 537,
+      "recommendCount": 539,
       "status": "已读完",
       "progress": 81,
       "readingSeconds": 1493,
