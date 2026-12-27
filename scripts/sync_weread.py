@@ -25,6 +25,7 @@ sync_weread.py — 只从 SayangChun/weread_backup 生成公开网站数据与 R
     微信读书公开链接、微信读书社区推荐值（newRating / 10，百分比）与推荐值标签、点评人数；
   - 非私密阅读状态与量化指标：已读完 / 在读 / 闲置、进度百分比、单本阅读时长（秒）、
     读完日期、最近阅读日期（均按东八区 Asia/Shanghai 计算）；
+    「标记读完」时间偏晚的书可在 scripts/finish_date_overrides.json 手动校正读完日期（只覆盖 finishDate，不改源库）；
   - 聚合阅读统计：累计阅读时长、阅读天数、每日阅读时长热力图（东八区切日）、
     月度阅读时长、一级分类阅读时长分布。
 """
@@ -104,6 +105,38 @@ def ts_date(ts) -> str | None:
     if n <= 0:
         return None
     return dt.datetime.fromtimestamp(n, TZ_CN).strftime("%Y-%m-%d")
+
+
+def date_start_ts(date_str: str) -> int:
+    """东八区 YYYY-MM-DD -> 当日零点（UTC+8）的 Unix 秒时间戳，用于已读完书的排序。"""
+    d = dt.datetime.strptime(date_str, "%Y-%m-%d").replace(tzinfo=TZ_CN)
+    return int(d.timestamp())
+
+
+FINISH_OVERRIDES_FILENAME = "finish_date_overrides.json"
+
+
+def load_finish_overrides(path: Path) -> dict[str, str]:
+    """读取读完日期手动校正表（bookId -> YYYY-MM-DD）；文件不存在返回空表，格式错误直接中止构建。"""
+    raw = jload(path)
+    if raw is None:
+        return {}
+    items = raw.get("overrides") if isinstance(raw, dict) else None
+    if not isinstance(items, dict):
+        raise SystemExit(f"[ERROR] 读完日期校正文件格式不正确：{path.name}（需要 overrides 对象）")
+    out: dict[str, str] = {}
+    for bid, item in items.items():
+        date = item.get("finishDate") if isinstance(item, dict) else None
+        if not isinstance(date, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
+            raise SystemExit(f"[ERROR] 读完日期校正文件里 {bid} 的 finishDate 不是 YYYY-MM-DD：{date!r}")
+        try:
+            dt.datetime.strptime(date, "%Y-%m-%d")
+        except ValueError:
+            raise SystemExit(f"[ERROR] 读完日期校正文件里 {bid} 的 finishDate 不是合法日期：{date!r}")
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", str(bid)):
+            raise SystemExit(f"[ERROR] 读完日期校正文件里出现非法 bookId：{bid!r}")
+        out[str(bid)] = date
+    return out
 
 
 def clean_str(v, max_len: int = 0) -> str:
@@ -337,7 +370,8 @@ def is_public_shelf_book(status: str, progress: int | None) -> bool:
     return progress is not None and progress >= PUBLIC_SHELF_MIN_PROGRESS
 
 
-def build_dataset(src, source_dir: Path) -> dict:
+def build_dataset(src, source_dir: Path, finish_overrides: dict[str, str] | None = None) -> dict:
+    finish_overrides = finish_overrides or {}
     shelf = src["shelf"]
     overall = src["overall"]
     share = overall.get("shareInfo") or {}
@@ -455,6 +489,9 @@ def build_dataset(src, source_dir: Path) -> dict:
             st = "在读"  # 进度 >= 50% 但在藏书/闲置分组的「读了大半」书，按在读展示
         if st != "已读完":
             finish_ts = 0
+        elif bid in finish_overrides:
+            # 手动校正：finishTime 是「标记读完」的时间，可能晚于实际读完日期
+            finish_ts = date_start_ts(finish_overrides[bid])
         finish_date = ts_date(finish_ts) if finish_ts else None
 
         # 最近阅读日期：只看 readUpdateTime（书架最近阅读时间）与 progress.updateTime，
@@ -739,13 +776,15 @@ def validate_schema_whitelist(dataset: dict) -> None:
             raise PrivacyLeakError(f"第 {i} 本书状态不允许公开（只能是已读完/在读）：{b['status']}")
 
 
-def verify_provenance(dataset: dict, src) -> None:
+def verify_provenance(dataset: dict, src, finish_overrides: dict[str, str] | None = None) -> None:
     """第一层防线：数据血缘校验（零误判、零漏判）。
 
     验证每个输出字符串字段都严格等于其允许的公开来源字段清洗后的值，
     从机制上证明没有任何字符来自 myReviews / highlights / summary / notes。
     即使某人手工往输出里塞了私密文本，只要不等于公开来源字段，立刻拦截。
+    读完日期 finishDate 只允许等于源库 finishTime 的东八区日期，或校正表里的手动校正值。
     """
+    finish_overrides = finish_overrides or {}
     shelf_map = {
         str(b.get("bookId")): b
         for b in (src["shelf"].get("books") or [])
@@ -787,6 +826,14 @@ def verify_provenance(dataset: dict, src) -> None:
         if not exp_url.startswith("https://weread.qq.com/"):
             exp_url = ""
 
+        pb = ((bj.get("progress") or {}).get("book")) or {}
+        if not isinstance(pb, dict):
+            pb = {}
+        if b.get("status") == "已读完":
+            exp_finish = finish_overrides.get(bid) or ts_date(to_int(pb.get("finishTime"), 0))
+        else:
+            exp_finish = None
+
         expectations = {
             "title": clean_str(info.get("title") or sb.get("title") or extra.get("title"), 200),
             "author": clean_str(info.get("author") or sb.get("author") or extra.get("author"), 120),
@@ -800,6 +847,7 @@ def verify_provenance(dataset: dict, src) -> None:
             "recommendTitle": clean_str(nrd.get("title"), 30) or None,
             "intro": clean_str(info.get("intro"), 800) or None,
             "url": exp_url or None,
+            "finishDate": exp_finish,
         }
         # coverLocal 只能是我们自己生成的 covers/<安全文件名> 形式
         cl = b.get("coverLocal")
@@ -911,14 +959,15 @@ def run(source_dir: Path, repo_root: Path, *, offline=False, refresh_covers=Fals
     secret_count = len(collect_secret_ids(src))
     canaries = build_canaries(src, collect_secret_ids(src))
 
-    dataset = build_dataset(src, source_dir)
+    finish_overrides = load_finish_overrides(Path(__file__).resolve().parent / FINISH_OVERRIDES_FILENAME)
+    dataset = build_dataset(src, source_dir, finish_overrides)
     covers_dir = repo_root / "web" / "public" / "covers"
     localize_covers(dataset, covers_dir, repo_root, offline=offline, refresh=refresh_covers, workers=workers)
 
     readme_text = render_readme(dataset, site_url=site_url)
 
     # 先自检（血缘校验 + 秘密子串扫描 + 白名单），全部通过才落盘
-    verify_provenance(dataset, src)
+    verify_provenance(dataset, src, finish_overrides)
     assert_no_leaks(dataset, readme_text, canaries)
 
     json_path = repo_root / "web" / "public" / "data" / "books.json"
@@ -941,6 +990,9 @@ def run(source_dir: Path, repo_root: Path, *, offline=False, refresh_covers=Fals
     print(f"[OK] 数据源：{data_dir.parent}（仅此一个来源）")
     print(f"[OK] 私密书架过滤：剔除 {secret_count} 本（书名与 ID 不进入任何输出与日志）")
     print(f"[OK] 公开书架：{s['total']} 本（在读 {s['reading']} / 已读完 {s['finished']}），本地封面 {s['coverCount']} 张")
+    applied_overrides = sum(1 for b in dataset["books"] if b["id"] in finish_overrides)
+    if finish_overrides:
+        print(f"[OK] 读完日期手动校正：{applied_overrides}/{len(finish_overrides)} 条生效（仅覆盖 finishDate 与排序）")
     print(f"[OK] 隐私自检通过：想法/书评/划线/笔记/私密评分/userVid/私密书名 零泄露")
     print(f"[OK] 已写入：{json_path.relative_to(repo_root)}、README.md")
     return dataset

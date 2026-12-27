@@ -1,0 +1,17 @@
+{
+  "description": "手动校正的读完日期。微信读书的 finishTime 是「标记读完」的时间，可能晚于实际读完日期；这里按 bookId 覆盖公开产物里的 finishDate（东八区 YYYY-MM-DD）与排序时间戳，不改动源库 weread_backup。",
+  "overrides": {
+    "3300064234": {
+      "title": "金钱心理学：财富、人性和幸福的永恒真相",
+      "finishDate": "2026-10-11"
+    },
+    "24965201": {
+      "title": "平凡的世界（全三册）",
+      "finishDate": "2022-08-20"
+    },
+    "25469764": {
+      "title": "世界尽头的咖啡馆",
+      "finishDate": "2025-07-11"
+    }
+  }
+}

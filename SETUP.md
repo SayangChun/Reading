@@ -16,6 +16,7 @@ Reading/
 ├── .github/workflows/sync.yml     # 云端全链路同步工作流（Reading + 博客 reading/，定时/手动/上游触发）
 ├── scripts/
 │   ├── sync_weread.py             # 核心构建器：白名单 + 私密书架剔除 + 血缘/泄露自检 + 封面
+│   ├── finish_date_overrides.json # 读完日期手动校正表（bookId → YYYY-MM-DD，只覆盖公开 finishDate）
 │   ├── auto_sync_publish.py       # 全链路编排：拉源 → 自检构建 → 推 Reading → 推博客 reading/（幂等）
 │   ├── update_local.py            # 本机一键拉取最新 weread_backup 并重建（自动处理代理）
 │   ├── publish_to_blog.py         # 把脱敏静态站同步到博客仓库 reading/ 子目录
@@ -67,6 +68,7 @@ Reading/
 **公开主页准入规则（2026-12-25 起）**：主页只放「读完的和正在读 / 读了大半的书」。上面判定出的 `闲置` 状态仅供内部计算，会被 `is_public_shelf_book` 过滤掉——**不写入公开 `books.json`、不计入公开统计、不保留公开封面、不出现在 README**；但若一本书进度 `>= 50%`（读了大半），即使在藏书/闲置分组也保留并标为「在读」。累计阅读时长、阅读天数、年度热力图与分类偏好仍按微信读书全量阅读统计口径展示。
 
 > 日期与热力图全部按**东八区（UTC+8）**计算（微信读书日统计时间戳是东八区零点，直接按 UTC 切日期会错一天）。
+> **读完日期手动校正**：微信读书的 `finishTime` 是「标记读完」的时间，可能晚于实际读完日期。需要校正时改 `scripts/finish_date_overrides.json`（公开文件，只含 bookId、书名、校正日期），构建时只覆盖 `finishDate` 与排序时间戳，不改源库 `weread_backup`，并同样纳入 `verify_provenance` 血缘校验（没在表里的日期一律拦截）。
 > 少数已读完但已移出书架、且备份里只有 ID 没有书名详情的记录，不会单独出卡片；README 会注明官方读完口径与可展示数的差异。
 
 **三道保险**

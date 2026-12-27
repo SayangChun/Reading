@@ -232,6 +232,62 @@ class SyncWereadTest(unittest.TestCase):
             for b in ds["books"]:
                 self.assertNotIn(b["title"], readme_or(ds))
 
+    def test_finish_date_overrides(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src_root = make_fixture(Path(tmp) / "weread_backup")
+            data_dir = sw.validate_source(src_root)
+            src = sw.load_source(data_dir)
+
+            # 只给 111 校正：444 仍用源库 finishTime（东八区 2026-11-08），未匹配到书的条目忽略
+            overrides = {"111": "2020-02-03", "NOT_IN_DATASET": "2021-01-01"}
+            ds = sw.build_dataset(src, src_root, overrides)
+            by_id = {b["id"]: b for b in ds["books"]}
+            self.assertEqual(by_id["111"]["finishDate"], "2020-02-03")
+            self.assertEqual(by_id["444"]["finishDate"], "2026-11-08")
+            # 已读完按校正后的日期倒序：444(2026-11-08) 在 111(2020-02-03) 前面
+            finished_order = [b["id"] for b in ds["books"] if b["status"] == "已读完"]
+            self.assertEqual(finished_order, ["444", "111"])
+            sw.verify_provenance(ds, src, overrides)
+
+            # 给 444 更早的日期后，111 应排到前面
+            ds2 = sw.build_dataset(src, src_root, {"111": "2020-02-03", "444": "2019-12-31"})
+            by_id2 = {b["id"]: b for b in ds2["books"]}
+            self.assertEqual(by_id2["444"]["finishDate"], "2019-12-31")
+            self.assertEqual([b["id"] for b in ds2["books"] if b["status"] == "已读完"], ["111", "444"])
+
+            # 绕过校正表直接改 finishDate → 血缘校验必须拦截
+            ds3 = sw.build_dataset(src, src_root, overrides)
+            next(b for b in ds3["books"] if b["id"] == "444")["finishDate"] = "2019-12-31"
+            with self.assertRaises(sw.PrivacyLeakError):
+                sw.verify_provenance(ds3, src, overrides)
+            # 在读的书不允许带 finishDate
+            ds4 = sw.build_dataset(src, src_root, overrides)
+            next(b for b in ds4["books"] if b["id"] == "222")["finishDate"] = "2020-01-01"
+            with self.assertRaises(sw.PrivacyLeakError):
+                sw.verify_provenance(ds4, src, overrides)
+            # 校正表里的日期本身也不能凭空出现在没有校正的构建结果里
+            ds5 = sw.build_dataset(src, src_root, {})
+            next(b for b in ds5["books"] if b["id"] == "111")["finishDate"] = "2020-02-03"
+            with self.assertRaises(sw.PrivacyLeakError):
+                sw.verify_provenance(ds5, src, {})
+
+    def test_load_finish_overrides(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "finish_date_overrides.json"
+            self.assertEqual(sw.load_finish_overrides(p), {})  # 文件不存在 → 空表
+            write_json(p, {"overrides": {"111": {"title": "某书", "finishDate": "2020-01-02"}}})
+            self.assertEqual(sw.load_finish_overrides(p), {"111": "2020-01-02"})
+            for bad in ("2020/01/02", "2020-1-2", "2020-02-30", "", None):
+                write_json(p, {"overrides": {"111": {"finishDate": bad}}})
+                with self.assertRaises(SystemExit):
+                    sw.load_finish_overrides(p)
+            write_json(p, {"overrides": []})
+            with self.assertRaises(SystemExit):
+                sw.load_finish_overrides(p)
+            # 仓库里的校正表本身必须是合法格式
+            repo_file = Path(__file__).resolve().parent / sw.FINISH_OVERRIDES_FILENAME
+            self.assertIsInstance(sw.load_finish_overrides(repo_file), dict)
+
     def test_leak_gate_blocks_smuggled_review(self):
         with tempfile.TemporaryDirectory() as tmp:
             src_root = make_fixture(Path(tmp) / "weread_backup")
