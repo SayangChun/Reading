@@ -1,16 +1,16 @@
 {
   "schema": 2,
-  "generatedAt": "2026-12-29 10:02:14+08:00",
+  "generatedAt": "2026-12-30 07:48:22+08:00",
   "meta": {
     "sourceName": "SayangChun/weread_backup",
-    "backupAt": "2026-12-29 10:01",
+    "backupAt": "2026-12-30 07:47",
     "skillVersion": "1.0.7",
     "publicRepo": "https://github.com/SayangChun/Reading",
     "timezone": "Asia/Shanghai (UTC+8)",
     "privacyNote": "仅展示公开书目信息与聚合阅读统计，不含个人书评、想法、划线、笔记及私密书架书籍。"
   },
   "overview": {
-    "totalReadSeconds": 115558,
+    "totalReadSeconds": 115752,
     "readDays": 70,
     "registDate": "2020-03-10",
     "officialFinishedCount": 8,
@@ -32,7 +32,7 @@
     },
     {
       "name": "文学",
-      "readingSeconds": 29197,
+      "readingSeconds": 29333,
       "bookCount": 18
     },
     {
@@ -59,7 +59,7 @@
   "years": [
     {
       "year": 2026,
-      "seconds": 115545,
+      "seconds": 115739,
       "days": 78,
       "monthlySeconds": [
         0,
@@ -73,7 +73,7 @@
         4926,
         55425,
         34875,
-        20282
+        20476
       ]
     },
     {
@@ -270,7 +270,7 @@
       "2026-12-26": 1637,
       "2026-12-27": 2543,
       "2026-12-28": 1232,
-      "2026-12-29": 124
+      "2026-12-29": 318
     },
     "2025": {},
     "2024": {},
@@ -322,7 +322,7 @@
       "coverLocal": "covers/43697528.jpg",
       "recommend": 86.3,
       "recommendTitle": "好评如潮",
-      "recommendCount": 7920,
+      "recommendCount": 7923,
       "status": "在读",
       "progress": 14,
       "readingSeconds": 8827,
@@ -346,7 +346,7 @@
       "coverLocal": "covers/3300114108.jpg",
       "recommend": 82.9,
       "recommendTitle": "脍炙人口",
-      "recommendCount": 646,
+      "recommendCount": 645,
       "status": "在读",
       "progress": 99,
       "readingSeconds": 3581,
@@ -418,7 +418,7 @@
       "coverLocal": "covers/3300064234.jpg",
       "recommend": 84.0,
       "recommendTitle": "脍炙人口",
-      "recommendCount": 8341,
+      "recommendCount": 8344,
       "status": "已读完",
       "progress": 0,
       "readingSeconds": 0,
@@ -442,7 +442,7 @@
       "coverLocal": "covers/3300193158.jpg",
       "recommend": 86.6,
       "recommendTitle": "好评如潮",
-      "recommendCount": 2163,
+      "recommendCount": 2165,
       "status": "已读完",
       "progress": 97,
       "readingSeconds": 7005,
@@ -464,9 +464,9 @@
       "categoryFull": "精品小说-情感小说",
       "cover": "https://cdn.weread.qq.com/weread/cover/38/cpplatform_twa44k2d8x5vmdmm4dczq2/t6_cpplatform_twa44k2d8x5vmdmm4dczq21778496386.jpg",
       "coverLocal": "covers/3300204806.jpg",
-      "recommend": 70.4,
+      "recommend": 70.6,
       "recommendTitle": null,
-      "recommendCount": 190,
+      "recommendCount": 191,
       "status": "已读完",
       "progress": 0,
       "readingSeconds": 3601,
@@ -488,9 +488,9 @@
       "categoryFull": "文学-纪实文学",
       "cover": "https://cdn.weread.qq.com/weread/cover/48/cpplatform_kqva7fkjwbghtbnwugufdx/t6_cpplatform_kqva7fkjwbghtbnwugufdx1787562330.jpg",
       "coverLocal": "covers/3300227059.jpg",
-      "recommend": 82.1,
+      "recommend": 81.9,
       "recommendTitle": "脍炙人口",
-      "recommendCount": 546,
+      "recommendCount": 548,
       "status": "已读完",
       "progress": 81,
       "readingSeconds": 1493,
@@ -538,7 +538,7 @@
       "coverLocal": "covers/24965201.jpg",
       "recommend": 92.9,
       "recommendTitle": "神作",
-      "recommendCount": 134068,
+      "recommendCount": 134084,
       "status": "已读完",
       "progress": 0,
       "readingSeconds": 0,
