@@ -89,7 +89,7 @@ jobs:
           WEREAD_SOURCE: ${{ github.workspace }}/source
         run: |
           python scripts/test_sync_weread.py
-          node --test web/tests/api.test.js
+          node --test web/tests/api.test.js web/tests/ui.test.js
 
       - name: 拉取最新源 → 脱敏自检 → 推送 Reading 与博客 reading/
         shell: bash

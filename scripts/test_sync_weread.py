@@ -134,9 +134,17 @@ def make_fixture(root: Path) -> Path:
             {"book": {"bookId": "555", "title": "读最久补全书", "author": "作者丁", "cover": ""}, "readTime": 41130, "tags": ["笔记最多"]},
         ],
     })
+    # 动态构造东八区明天的零点时间戳（一定尚未到达），验证热力图绝不收录未来日期
+    tomorrow_cn = (sw.dt.datetime.now(sw.TZ_CN) + sw.dt.timedelta(days=1)).strftime("%Y-%m-%d")
+    tomorrow_ts = str(sw.date_start_ts(tomorrow_cn))
     write_json(data / "readdata" / "annually_2026.json", {
         # 1767196800 是 UTC 2025-12-31 16:00:00，即东八区 2026-01-01 00:00:00
-        "dailyReadTimes": {"1767196800": 1200, "1797782400": 600},
+        # 1797782400 是东八区 2026-12-21（相对当前时间已是过去日期）
+        "dailyReadTimes": {"1767196800": 1200, "1797782400": 600, tomorrow_ts: 9999},
+    })
+    # 全 0 年份不应出现在年份标签与热力图里
+    write_json(data / "readdata" / "annually_2024.json", {
+        "dailyReadTimes": {"1704038400": 0, "1704124800": 0},
     })
     # 造一个 yuedujilu 风格的文件放在旁边，验证管线绝不读它
     write_json(data / "reviews.json", [{"book_id": "111", "content": "旧数据源书评绝不能出现"}])
@@ -218,10 +226,19 @@ class SyncWereadTest(unittest.TestCase):
 
             # 1794716902 在 UTC 是 2026-11-15 04:28:22，东八区仍是 2026-11-15
             self.assertEqual(by_id["111"]["finishDate"], "2026-11-15")
-            # 东八区零点 1767196800 必须算 2026-01-01，而不是 UTC 的 2025-12-31
-            self.assertEqual(list(ds["heatmaps"]["2026"].keys()), ["2026-01-01", "2026-12-21"])
-            self.assertEqual(ds["years"][0]["monthlySeconds"][0], 1200)
-            self.assertEqual(ds["years"][0]["monthlySeconds"][11], 600)
+            # 东八区零点 1767196800 必须算 2026-01-01，而不是 UTC 的 2025-12-31；明天（未来日期）必须被剔除
+            today_cn = sw.dt.datetime.now(sw.TZ_CN).strftime("%Y-%m-%d")
+            self.assertTrue(all(d <= today_cn for d in ds["heatmaps"]["2026"].keys()))
+            self.assertIn("2026-01-01", ds["heatmaps"]["2026"])
+            tomorrow_cn = (sw.dt.datetime.now(sw.TZ_CN) + sw.dt.timedelta(days=1)).strftime("%Y-%m-%d")
+            self.assertNotIn(tomorrow_cn, ds["heatmaps"]["2026"])
+            # 2024 全 0，不进年份列表与热力图
+            self.assertNotIn("2024", ds["heatmaps"])
+            self.assertNotIn(2024, [y["year"] for y in ds["years"]])
+            y2026 = next(y for y in ds["years"] if y["year"] == 2026)
+            self.assertEqual(y2026["monthlySeconds"][0], 1200)
+            self.assertEqual(sum(y2026["monthlySeconds"]), sum(ds["heatmaps"]["2026"].values()))
+            self.assertEqual(y2026["seconds"], sum(ds["heatmaps"]["2026"].values()))
 
             # 分类偏好只保留一级分类
             self.assertEqual([c["name"] for c in ds["categoryStats"]], ["个人成长"])

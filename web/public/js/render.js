@@ -92,82 +92,143 @@ export function renderSelectOptions(el, options, selected) {
 }
 
 /* ---------- charts ---------- */
-export function renderHeatmap(els, yearObj, dayMap, selectedYear) {
-  const year = Number(selectedYear);
-  els.title.textContent = `${year} 年阅读热力图`;
-  const hours = (Number(yearObj?.seconds || 0) / 3600).toFixed(1);
-  els.sub.textContent = `全年阅读 ${hours} 小时 · ${yearObj?.days || 0} 天有阅读记录`;
-  els.readout.textContent = '悬停查看单日时长';
-  els.readout.dataset.defaultText = els.readout.textContent;
+/** 东八区（UTC+8）今天的日历日 YYYY-MM-DD，与后端 ts_date / 热力图日戳口径一致 */
+export function todayIsoCn(nowMs = Date.now()) {
+  return new Date(nowMs + 8 * 3600 * 1000).toISOString().slice(0, 10);
+}
 
-  const cell = 11, gap = 3, step = cell + gap, leftPad = 28, topPad = 22;
+/**
+ * 计算热力图可见窗口：只包含已经到达的日期（<= todayIso），未来日期与未到来的月份标签一律不生成。
+ * 所有日期都按东八区日历日转成 UTC 午夜处理，不受访问者本地时区影响。
+ */
+export function buildHeatmapModel(year, dayMap, todayIso = todayIsoCn()) {
+  year = Number(year);
   const dayMs = 86400000;
   const jan1 = Date.UTC(year, 0, 1);
   const dec31 = Date.UTC(year, 11, 31);
-  // 周一为一周起点（东八区日历日，直接用 UTC 午夜构造日期避免浏览器本地时区干扰）
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(todayIso || ''));
+  const todayMs = m ? Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : dec31;
+  // 周一为一周起点（与 GitHub / 微信读书热力图一致）
   const mondayOffset = (d) => (new Date(d).getUTCDay() + 6) % 7;
   const startMs = jan1 - mondayOffset(jan1) * dayMs;
-  const endMs = dec31 + (6 - mondayOffset(dec31)) * dayMs;
-  const totalDays = Math.round((endMs - startMs) / dayMs) + 1;
-  const weeks = totalDays / 7;
+  const fullEndMs = dec31 + (6 - mondayOffset(dec31)) * dayMs;
+  const totalWeeks = Math.round((fullEndMs - startMs) / (dayMs * 7));
 
-  const svgW = leftPad + weeks * step + 6;
-  const svgH = topPad + 7 * step + 2;
-  const parts = [];
+  const visibleEndMs = Math.min(dec31, todayMs);
+  const visibleWeeks = visibleEndMs < jan1
+    ? 0
+    : Math.floor((visibleEndMs - startMs) / (dayMs * 7)) + 1;
 
-  // 月份标签：每月 1 号所在的周列
+  // 月份标签：只标 1 号已经到来的月份（即使月末与下月 1 号落在同一周，只要 1 号还没到就不标）
+  const months = [];
   let lastLabelCol = -10;
-  for (let m = 0; m < 12; m += 1) {
-    const firstOfMonth = Date.UTC(year, m, 1);
+  for (let mIdx = 0; mIdx < 12; mIdx += 1) {
+    const firstOfMonth = Date.UTC(year, mIdx, 1);
+    if (firstOfMonth > visibleEndMs) continue;
     const col = Math.floor((firstOfMonth - startMs) / dayMs / 7);
-    if (col - lastLabelCol >= 2 || m === 0) {
-      parts.push(`<text x="${leftPad + col * step}" y="13" class="hm-month-label">${m + 1}月</text>`);
+    if (col - lastLabelCol >= 2 || mIdx === 0) {
+      months.push({ text: `${mIdx + 1}月`, col });
       lastLabelCol = col;
     }
   }
 
-  const dows = ['一', '', '三', '', '五', '', '日'];
-  dows.forEach((label, r) => {
-    if (label) parts.push(`<text x="0" y="${topPad + r * step + 9}" class="hm-dow-label">${label}</text>`);
-  });
-
+  const cells = [];
   const map = dayMap || {};
-  for (let w = 0; w < weeks; w += 1) {
-    for (let r = 0; r < 7; r += 1) {
-      const ts = startMs + (w * 7 + r) * dayMs;
-      const d = new Date(ts);
-      if (d.getUTCFullYear() !== year) continue;
-      const iso = d.toISOString().slice(0, 10);
-      const sec = Number(map[iso] || 0);
-      const level = sec <= 0 ? 0 : sec < 900 ? 1 : sec < 1800 ? 2 : sec < 3600 ? 3 : 4;
-      const mins = Math.round(sec / 60);
-      const tip = sec > 0 ? `${iso} · 阅读 ${mins} 分钟` : `${iso} · 无阅读时长记录`;
-      parts.push(
-        `<rect x="${leftPad + w * step}" y="${topPad + r * step}" width="${cell}" height="${cell}" rx="2.5" ` +
-        `class="hm-cell" data-level="${level}" data-tip="${esc(tip)}"><title>${esc(tip)}</title></rect>`
-      );
-    }
+  for (let ts = startMs; ts <= visibleEndMs; ts += dayMs) {
+    const d = new Date(ts);
+    if (d.getUTCFullYear() !== year) continue; // 首列跨年的上一年尾巴不画
+    const iso = d.toISOString().slice(0, 10);
+    const col = Math.floor((ts - startMs) / (dayMs * 7));
+    const row = Math.round((ts - startMs) / dayMs) % 7;
+    const sec = Number(map[iso] || 0);
+    const level = sec <= 0 ? 0 : sec < 900 ? 1 : sec < 1800 ? 2 : sec < 3600 ? 3 : 4;
+    const mins = Math.round(sec / 60);
+    const tip = sec > 0 ? `${iso} · 阅读 ${mins} 分钟` : `${iso} · 无阅读时长记录`;
+    cells.push({ iso, col, row, sec, level, tip });
   }
 
+  return {
+    year,
+    visibleEndMs,
+    visibleWeeks,
+    totalWeeks,
+    months,
+    cells,
+    isCurrentYear: year === Number(String(todayIso).slice(0, 4)),
+  };
+}
+
+export function renderHeatmap(els, yearObj, dayMap, selectedYear, todayIso = todayIsoCn()) {
+  const model = buildHeatmapModel(selectedYear, dayMap, todayIso);
+  const year = model.year;
+  els.title.textContent = `${year} 年阅读热力图`;
+  const totalSec = model.cells.reduce((sum, c) => sum + c.sec, 0);
+  const activeDays = model.cells.reduce((n, c) => n + (c.sec > 0 ? 1 : 0), 0);
+  const hours = (totalSec / 3600).toFixed(1);
+  els.sub.textContent = model.isCurrentYear
+    ? `截至今日已阅读 ${hours} 小时 · ${activeDays} 天有阅读记录`
+    : `全年阅读 ${hours} 小时 · ${activeDays} 天有阅读记录`;
+  els.readout.textContent = '悬停查看单日时长';
+  els.readout.dataset.defaultText = els.readout.textContent;
+
+  if (!model.visibleWeeks) {
+    els.wrap.innerHTML = '<p class="panel-empty">该年份尚未到来。</p>';
+    return;
+  }
+
+  const cell = 12, gap = 3, step = cell + gap, leftPad = 28, topPad = 22;
+  const svgW = leftPad + model.visibleWeeks * step + 6;
+  const svgH = topPad + 7 * step + 2;
+  const parts = [];
+
+  for (const mo of model.months) {
+    parts.push(`<text x="${leftPad + mo.col * step}" y="13" class="hm-month-label">${esc(mo.text)}</text>`);
+  }
+
+  const dows = ['一', '', '三', '', '五', '', '日'];
+  dows.forEach((label, r) => {
+    if (label) parts.push(`<text x="0" y="${topPad + r * step + 10}" class="hm-dow-label">${label}</text>`);
+  });
+
+  for (const c of model.cells) {
+    parts.push(
+      `<rect x="${leftPad + c.col * step}" y="${topPad + c.row * step}" width="${cell}" height="${cell}" rx="2.5" ` +
+      `class="hm-cell" data-level="${c.level}" data-tip="${esc(c.tip)}"><title>${esc(c.tip)}</title></rect>`
+    );
+  }
+
+  const ariaLabel = model.isCurrentYear ? `${year} 年截至今日每日阅读时长热力图` : `${year} 年每日阅读时长热力图`;
   els.wrap.innerHTML =
-    `<svg class="heatmap-svg" viewBox="0 0 ${svgW} ${svgH}" width="${svgW}" height="${svgH}" role="img" aria-label="${year} 年每日阅读时长热力图">${parts.join('')}</svg>`;
+    `<svg class="heatmap-svg" viewBox="0 0 ${svgW} ${svgH}" style="width:${svgW}px" role="img" aria-label="${esc(ariaLabel)}">${parts.join('')}</svg>`;
   // 窄屏横向滚动时默认定位到最近的月份（右端），避免首屏全是上半年空白
-  requestAnimationFrame(() => {
+  const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (fn) => fn();
+  raf(() => {
     if (els.wrap.scrollWidth > els.wrap.clientWidth) {
       els.wrap.scrollLeft = els.wrap.scrollWidth;
     }
   });
 }
 
-export function renderMonthly(el, yearObj, selectedYear) {
+export function renderMonthly(el, yearObj, selectedYear, todayIso = todayIsoCn()) {
   const year = Number(selectedYear);
+  const isCurrentYear = year === Number(String(todayIso).slice(0, 4));
+  const curMonthIdx = Number(String(todayIso).slice(5, 7)) - 1;
   const arr = (yearObj && yearObj.monthlySeconds) || new Array(12).fill(0);
   const maxSec = Math.max(...arr, 1);
-  el.innerHTML = arr.map((sec, i) => {
-    const hVal = (sec / 3600);
+  el.innerHTML = arr.map((rawSec, i) => {
+    const future = isCurrentYear && i > curMonthIdx;
+    const sec = future ? 0 : Number(rawSec || 0);
+    if (future) {
+      return `<div class="mb-col is-future" title="${year} 年 ${i + 1} 月 · 尚未到来">
+      <div class="mb-val"></div>
+      <div class="mb-track"></div>
+      <div class="mb-label">${i + 1}月</div>
+    </div>`;
+    }
+    const hVal = sec / 3600;
     const pct = sec > 0 ? Math.max(3, Math.round((sec / maxSec) * 100)) : 0;
     const tip = `${year} 年 ${i + 1} 月 · ${hVal.toFixed(1)} 小时（${fmtDuration(sec) === '—' ? '0 分钟' : fmtDuration(sec)}）`;
-    const label = hVal >= 0.05 ? hVal.toFixed(1) : (sec > 0 ? '' : '');
+    const label = hVal >= 0.05 ? hVal.toFixed(1) : '';
     return `<div class="mb-col" title="${esc(tip)}">
       <div class="mb-val">${esc(label)}</div>
       <div class="mb-track"><div class="mb-bar ${sec > 0 ? 'has-value' : ''}" style="height:${pct}%"></div></div>

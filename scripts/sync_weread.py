@@ -203,7 +203,9 @@ def load_source(data_dir: Path):
                 bid = str(d.get("bookId") or p.stem)
                 books_json[bid] = d
 
-    # 逐年日阅读时长（只取 dailyReadTimes，且只接受日期落在该年份内的条目）
+    # 逐年日阅读时长（只取 dailyReadTimes，只接受落在该年份内且不晚于今天的条目；
+    # 微信读书接口会把当年尚未到来的日期也补进 dailyReadTimes，必须剔除）
+    today_cn = dt.datetime.now(TZ_CN).strftime("%Y-%m-%d")
     daily_by_year = {}
     for p in sorted((data_dir / "readdata").glob("annually_*.json")):
         m = re.fullmatch(r"annually_(\d{4})", p.stem)
@@ -216,7 +218,7 @@ def load_source(data_dir: Path):
         for ts, sec in drt.items():
             s = ts_date(ts)
             seconds = to_int(sec)
-            if s and s.startswith(year + "-") and seconds > 0:
+            if s and s.startswith(year + "-") and seconds > 0 and s <= today_cn:
                 daymap[s] = daymap.get(s, 0) + seconds
         daily_by_year[year] = daymap
 
@@ -611,10 +613,14 @@ def build_dataset(src, source_dir: Path, finish_overrides: dict[str, str] | None
     cat_stats = cat_stats[:10]
 
     # 年度汇总与月度分布（由东八区日时长直接聚合，保证与热力图严丝合缝）
+    # 只保留截至今天有真实阅读时长的年份，避免年份标签里出现一排全空的年份
+    today_cn = dt.datetime.now(TZ_CN).strftime("%Y-%m-%d")
     years = []
     heatmaps = {}
     for year in sorted(src["daily_by_year"].keys(), reverse=True):
-        daymap = src["daily_by_year"][year]
+        daymap = {d: sec for d, sec in src["daily_by_year"][year].items() if d <= today_cn}
+        if not daymap:
+            continue
         heatmaps[year] = dict(sorted(daymap.items()))
         monthly = [0] * 12
         for day, sec in daymap.items():

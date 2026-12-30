@@ -5,9 +5,24 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="读书无禁区 —— Chunyang 的公开书架与阅读轨迹：公开书籍信息、阅读进度与聚合统计，不包含个人书评、想法、划线或笔记。">
   <meta name="theme-color" content="#f4f5f7">
+  <meta name="color-scheme" content="light dark">
   <title>读书无禁区</title>
+  <script>
+    // 首屏渲染前同步解析主题（默认跟随系统 prefers-color-scheme），避免深色系统下先白屏闪一下
+    (function () {
+      try {
+        var mode = localStorage.getItem('reading-theme-mode') || 'auto';
+        var dark = mode === 'dark' || (mode !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        var theme = dark ? 'dark' : 'light';
+        document.documentElement.dataset.theme = theme;
+        document.documentElement.style.colorScheme = theme;
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute('content', dark ? '#0e0e10' : '#f4f5f7');
+      } catch (e) {}
+    })();
+  </script>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%231b88ee'/%3E%3Cpath d='M14 19c6.5-1.8 12.5-.8 18 2.6 5.5-3.4 11.5-4.4 18-2.6v26c-6.5-1.8-12.5-.8-18 2.6-5.5-3.4-11.5-4.4-18-2.6V19z' fill='%23fff'/%3E%3Cpath d='M32 21.6v26' stroke='%231b88ee' stroke-width='2.6'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./styles.css?v=20261230">
   <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
 </head>
 <body>
@@ -30,7 +45,7 @@
           <button class="icon-btn" id="refreshBtn" type="button" title="重新读取最新快照" aria-label="重新读取最新快照">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
           </button>
-          <button class="icon-btn" id="themeToggle" type="button" title="切换到深色" aria-label="切换到深色"></button>
+          <button class="icon-btn" id="themeToggle" type="button" title="主题：跟随系统" aria-label="主题：跟随系统"></button>
         </div>
       </div>
     </div>
@@ -178,6 +193,6 @@
   <aside id="drawer" class="drawer" role="dialog" aria-modal="true" aria-label="书籍详情" hidden></aside>
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script type="module" src="./js/app.js"></script>
+  <script type="module" src="./js/app.js?v=20261230"></script>
 </body>
 </html>

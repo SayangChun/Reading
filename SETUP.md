@@ -26,10 +26,11 @@ Reading/
     ├── package.json               # npm start / npm test
     ├── server.js                  # Node HTTP 服务（读本地脱敏快照，运行时不出外网）
     ├── tests/api.test.js          # API 与字段白名单测试
+    ├── tests/ui.test.js           # 热力图未来日期截断与系统主题联动测试
     └── public/                    # 前端 + 静态可托管产物（可直接静态部署）
         ├── index.html
         ├── styles.css
-        ├── js/                    # api.js / store.js / render.js / app.js
+        ├── js/                    # api.js / store.js / render.js / theme.js / app.js
         ├── covers/                # 封面图片（文件名 = 书籍 bookId，不含任何文本）
         └── data/books.json        # 脱敏公开快照（唯一的网站数据源）
 ```
@@ -68,6 +69,7 @@ Reading/
 **公开主页准入规则（2026-12-25 起）**：主页只放「读完的和正在读 / 读了大半的书」。上面判定出的 `闲置` 状态仅供内部计算，会被 `is_public_shelf_book` 过滤掉——**不写入公开 `books.json`、不计入公开统计、不保留公开封面、不出现在 README**；但若一本书进度 `>= 50%`（读了大半），即使在藏书/闲置分组也保留并标为「在读」。累计阅读时长、阅读天数、年度热力图与分类偏好仍按微信读书全量阅读统计口径展示。
 
 > 日期与热力图全部按**东八区（UTC+8）**计算（微信读书日统计时间戳是东八区零点，直接按 UTC 切日期会错一天）。
+> **未来日期与主题（2026-12-30 起）**：微信读书 `dailyReadTimes` 会预填全年 365 天的键（未来日期补 `0`），构建时与前端渲染时双重剔除晚于东八区今天的日期——热力图只画到今天的周列，未到来的月份标签与月度柱弱化标注；全 0 阅读的年份不进入年份切换标签。主题默认「跟随系统」（`prefers-color-scheme`），监听系统深浅色实时切换，顶栏按钮按 `跟随系统 → 浅色 → 深色` 循环并持久化到 `localStorage`（键 `reading-theme-mode`），`<head>` 内联脚本负责首屏防闪烁。
 > **读完日期手动校正**：微信读书的 `finishTime` 是「标记读完」的时间，可能晚于实际读完日期。需要校正时改 `scripts/finish_date_overrides.json`（公开文件，只含 bookId、书名、校正日期），构建时只覆盖 `finishDate` 与排序时间戳，不改源库 `weread_backup`，并同样纳入 `verify_provenance` 血缘校验（没在表里的日期一律拦截）。
 > 少数已读完但已移出书架、且备份里只有 ID 没有书名详情的记录，不会单独出卡片；README 会注明官方读完口径与可展示数的差异。
 
@@ -119,7 +121,7 @@ weread_backup 备份 Action（每天北京 02:23，UTC 18:23）
     ▼
 Reading 的 sync.yml（并发组串行；另有每天北京 04:00 / 10:30 两次 cron 兜底 + 手动 Run）
     1. checkout 三个仓库（Reading、weread_backup → source/、博客 → blog/）
-    2. 先跑 python scripts/test_sync_weread.py 与 node --test web/tests/api.test.js（含真实源隐私断言）
+    2. 先跑 python scripts/test_sync_weread.py 与 node --test web/tests/api.test.js web/tests/ui.test.js（含真实源隐私断言）
     3. python scripts/auto_sync_publish.py --source source --blog-root blog
        · sync_weread.run() 三道隐私防线（白名单 + 血缘校验 + 泄露扫描），自检不过退出码 2，绝不推送；
        · 幂等：内容无实质变化时不制造空提交；上次未推成功的提交自动补推；
