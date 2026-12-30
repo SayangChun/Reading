@@ -1,38 +1,38 @@
 {
   "schema": 2,
-  "generatedAt": "2026-12-30 11:06:00+08:00",
+  "generatedAt": "2026-12-31 07:46:32+08:00",
   "meta": {
     "sourceName": "SayangChun/weread_backup",
-    "backupAt": "2026-12-30 07:47",
+    "backupAt": "2026-12-31 07:46",
     "skillVersion": "1.0.7",
     "publicRepo": "https://github.com/SayangChun/Reading",
     "timezone": "Asia/Shanghai (UTC+8)",
     "privacyNote": "仅展示公开书目信息与聚合阅读统计，不含个人书评、想法、划线、笔记及私密书架书籍。"
   },
   "overview": {
-    "totalReadSeconds": 115752,
-    "readDays": 70,
+    "totalReadSeconds": 117184,
+    "readDays": 71,
     "registDate": "2020-03-10",
     "officialFinishedCount": 8,
-    "officialReadCount": 37
+    "officialReadCount": 38
   },
   "stats": {
-    "total": 11,
+    "total": 12,
     "finished": 8,
-    "reading": 3,
+    "reading": 4,
     "idle": 0,
-    "onShelf": 3,
-    "coverCount": 11
+    "onShelf": 4,
+    "coverCount": 12
   },
   "categoryStats": [
     {
       "name": "个人成长",
-      "readingSeconds": 45844,
-      "bookCount": 6
+      "readingSeconds": 46277,
+      "bookCount": 7
     },
     {
       "name": "文学",
-      "readingSeconds": 29333,
+      "readingSeconds": 30160,
       "bookCount": 18
     },
     {
@@ -59,8 +59,8 @@
   "years": [
     {
       "year": 2026,
-      "seconds": 115739,
-      "days": 78,
+      "seconds": 117171,
+      "days": 80,
       "monthlySeconds": [
         0,
         0,
@@ -73,7 +73,7 @@
         4926,
         55425,
         34875,
-        20476
+        21908
       ]
     },
     {
@@ -194,7 +194,9 @@
       "2026-12-26": 1637,
       "2026-12-27": 2543,
       "2026-12-28": 1232,
-      "2026-12-29": 318
+      "2026-12-29": 318,
+      "2026-12-30": 1392,
+      "2026-12-31": 40
     },
     "2021": {
       "2021-07-20": 5
@@ -216,16 +218,40 @@
       "categoryFull": "文学-外国文学",
       "cover": "https://cdn.weread.qq.com/weread/cover/73/cpplatform_2u94arubg512sjvwkr4ef5/t6_cpplatform_2u94arubg512sjvwkr4ef51675254765.jpg",
       "coverLocal": "covers/3300047367.jpg",
-      "recommend": 70.5,
+      "recommend": 70.9,
       "recommendTitle": "值得一读",
-      "recommendCount": 3129,
+      "recommendCount": 3131,
       "status": "在读",
       "progress": 60,
-      "readingSeconds": 15613,
+      "readingSeconds": 16440,
       "finishDate": null,
-      "lastReadDate": "2026-12-28",
+      "lastReadDate": "2026-12-31",
       "intro": "本书为川端康成诺贝尔文学奖获奖作品《雪国》独立短篇。",
       "url": "https://weread.qq.com/book-detail?type=1&v=04932050813ab7900g0179b5",
+      "onShelf": true
+    },
+    {
+      "id": "3300057736",
+      "title": "先让自己满意：勇敢成长，认真做自己",
+      "author": "刘晨曦",
+      "translator": null,
+      "publisher": "研究出版社",
+      "publishDate": "2022-04-01",
+      "isbn": "9787519912031",
+      "category": "个人成长",
+      "categoryFull": "个人成长-人生哲学",
+      "cover": "https://cdn.weread.qq.com/weread/cover/33/cpplatform_a1w9n5kae9dwqmcceuj87u/t6_cpplatform_a1w9n5kae9dwqmcceuj87u1683273283.jpg",
+      "coverLocal": "covers/3300057736.jpg",
+      "recommend": 79.5,
+      "recommendTitle": "值得一读",
+      "recommendCount": 734,
+      "status": "在读",
+      "progress": 0,
+      "readingSeconds": 433,
+      "finishDate": null,
+      "lastReadDate": "2026-12-30",
+      "intro": "在物质极大富足的今天，很多人反而不快乐了。焦虑、孤独、抑郁、迷惘笼罩着人们，不知该选择什么职业，不知该找什么样的对象，不知婚姻中两个人该如何相处，不知该怎样处理工作中的人际关系和职业规划，总之，什么都是迷惘无助的。本书作者刘晨曦以多年的心理咨询经验，从原生家庭与个体、两性关系与自我、时代聚焦与个人发展三对关系的解析中，来回答如何走出原生家庭？如何进行情绪管理？如何放下情感执念？如何充分挖掘自己的天赋潜能？没有安全感是心理问题吗？婚姻是必选题吗？书稿后附犀利问答与互动，金句频频出现，读后给人新的人生启迪，激发人遵从本心内在的召唤，勇敢做自己，挥发个性，充分发掘内在潜能和个人优势，从而完成个人的终身成长。",
+      "url": "https://weread.qq.com/book-detail?type=1&v=28232990813ab7d0dg016605",
       "onShelf": true
     },
     {
@@ -264,9 +290,9 @@
       "categoryFull": "经济理财-财经",
       "cover": "https://cdn.weread.qq.com/weread/cover/99/cpplatform_5nzb6inbvyruayyhvlvt9t/t6_cpplatform_5nzb6inbvyruayyhvlvt9t1725504905.jpg",
       "coverLocal": "covers/3300114108.jpg",
-      "recommend": 82.9,
+      "recommend": 83.0,
       "recommendTitle": "脍炙人口",
-      "recommendCount": 645,
+      "recommendCount": 648,
       "status": "在读",
       "progress": 99,
       "readingSeconds": 3581,
@@ -338,7 +364,7 @@
       "coverLocal": "covers/3300064234.jpg",
       "recommend": 84.0,
       "recommendTitle": "脍炙人口",
-      "recommendCount": 8344,
+      "recommendCount": 8345,
       "status": "已读完",
       "progress": 0,
       "readingSeconds": 0,
@@ -362,7 +388,7 @@
       "coverLocal": "covers/3300193158.jpg",
       "recommend": 86.6,
       "recommendTitle": "好评如潮",
-      "recommendCount": 2165,
+      "recommendCount": 2166,
       "status": "已读完",
       "progress": 97,
       "readingSeconds": 7005,
@@ -408,9 +434,9 @@
       "categoryFull": "文学-纪实文学",
       "cover": "https://cdn.weread.qq.com/weread/cover/48/cpplatform_kqva7fkjwbghtbnwugufdx/t6_cpplatform_kqva7fkjwbghtbnwugufdx1787562330.jpg",
       "coverLocal": "covers/3300227059.jpg",
-      "recommend": 81.9,
+      "recommend": 82.0,
       "recommendTitle": "脍炙人口",
-      "recommendCount": 548,
+      "recommendCount": 551,
       "status": "已读完",
       "progress": 81,
       "readingSeconds": 1493,
@@ -434,7 +460,7 @@
       "coverLocal": "covers/25469764.jpg",
       "recommend": 76.6,
       "recommendTitle": "值得一读",
-      "recommendCount": 23105,
+      "recommendCount": 23106,
       "status": "已读完",
       "progress": 0,
       "readingSeconds": 0,
@@ -458,7 +484,7 @@
       "coverLocal": "covers/24965201.jpg",
       "recommend": 92.9,
       "recommendTitle": "神作",
-      "recommendCount": 134084,
+      "recommendCount": 134100,
       "status": "已读完",
       "progress": 0,
       "readingSeconds": 0,
