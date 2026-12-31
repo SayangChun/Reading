@@ -146,3 +146,21 @@ test('index.html 内置首屏防闪脚本与 color-scheme 声明', () => {
   assert.ok(html.includes('prefers-color-scheme: dark'));
   assert.ok(html.indexOf('reading-theme-mode') < html.indexOf('styles.css'));
 });
+
+test('品牌 Logo 使用彩色独角兽、书与地球，并覆盖页头、图表与空状态', () => {
+  const html = fs.readFileSync(path.join(pubDir, 'index.html'), 'utf8');
+  const logo = fs.readFileSync(path.join(pubDir, 'assets', 'logo.svg'), 'utf8');
+  const mark = fs.readFileSync(path.join(pubDir, 'assets', 'logo-mark.svg'), 'utf8');
+
+  assert.ok(html.includes('<link rel="icon" type="image/svg+xml" href="./assets/logo.svg">'));
+  assert.ok((html.match(/src="\.\/assets\/logo\.svg"/g) || []).length >= 3);
+  assert.ok(html.includes('class="overview-watermark"'));
+  assert.ok(html.includes('class="empty-logo"'));
+  assert.ok(logo.includes('id="unicorn"'));
+  assert.ok(logo.includes('id="globe"'));
+  assert.ok(logo.includes('M24 77c15-3'));
+  assert.ok(mark.includes('id="unicorn"'));
+  assert.ok(logo.includes('#f6a8c9'));
+  assert.ok(logo.includes('#80d8e8'));
+  assert.ok(logo.includes('#ffd166'));
+});

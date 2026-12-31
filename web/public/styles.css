@@ -145,9 +145,9 @@ a:hover { text-decoration: none; }
   white-space: nowrap;
 }
 .brand-logo { display: inline-flex; flex: none; }
-.brand-logo svg { display: block; }
-.brand-logo.sm svg { width: 26px; height: 26px; }
-.brand-logo.lg svg { width: 46px; height: 46px; }
+.brand-logo img { display: block; width: 100%; height: 100%; }
+.brand-logo.sm { width: 28px; height: 28px; }
+.brand-logo.lg { width: 54px; height: 54px; }
 
 .topbar-right { display: flex; align-items: center; gap: 22px; min-width: 0; }
 .topnav { display: flex; align-items: center; gap: 24px; }
@@ -273,6 +273,8 @@ html[data-theme="dark"] .chip.active { background: var(--accent-soft-strong); }
 }
 .shelf-title-line { display: flex; align-items: baseline; gap: 12px; min-width: 0; flex-wrap: wrap; }
 .section-note { font-size: 12.5px; color: var(--muted); }
+.overview-title-line { align-items: center; flex-wrap: nowrap; }
+.section-logo { width: 28px; height: 28px; flex: none; }
 
 /* ================= 书架工具区 ================= */
 .shelf-section { scroll-margin-top: 76px; }
@@ -437,7 +439,7 @@ html[data-theme="dark"] .chip.active { background: var(--accent-soft-strong); }
   text-align: center; padding: 64px 20px; color: var(--muted);
   background: var(--surface); border-radius: 10px; box-shadow: var(--shadow-card);
 }
-.empty-icon { width: 42px; height: 42px; color: var(--faint); margin-bottom: 10px; }
+.empty-logo { width: 64px; height: 64px; margin-bottom: 12px; opacity: .32; }
 .empty h2 { color: var(--text); font-size: 16px; font-weight: 600; margin: 0 0 6px; }
 .empty p { margin: 0 0 20px; font-size: 13px; color: var(--muted); }
 .empty button, .error-box button {
@@ -466,11 +468,17 @@ html[data-theme="dark"] .chip.active { background: var(--accent-soft-strong); }
 html[data-theme="light"] .year-tab.active { background: var(--surface); box-shadow: 0 1px 3px rgba(13, 20, 30, .08); color: var(--accent); }
 
 .overview-card {
+  position: relative;
   background: var(--surface); border-radius: 10px; overflow: hidden;
   box-shadow: var(--shadow-card);
 }
-.ov-heatmap-block { padding: 22px 26px 20px; }
-.ov-lower-grid { display: grid; grid-template-columns: 1.12fr 1fr; border-top: 1px solid var(--line); }
+.overview-watermark {
+  position: absolute; z-index: 0; top: 12px; right: 24px;
+  width: 148px; height: 148px; opacity: .065; pointer-events: none; user-select: none;
+}
+html[data-theme="dark"] .overview-watermark { opacity: .12; }
+.ov-heatmap-block { position: relative; z-index: 1; padding: 22px 26px 20px; }
+.ov-lower-grid { position: relative; z-index: 1; display: grid; grid-template-columns: 1.12fr 1fr; border-top: 1px solid var(--line); }
 .monthly-block { padding: 22px 26px 24px; min-width: 0; }
 .category-block { padding: 22px 26px 24px; border-left: 1px solid var(--line); min-width: 0; }
 
@@ -674,7 +682,7 @@ body.drawer-open { overflow: hidden; }
   .icon-btn { width: 31px; height: 31px; }
 
   .hero { padding: 30px 16px 24px; }
-  .brand-logo.lg svg { width: 38px; height: 38px; }
+  .brand-logo.lg { width: 42px; height: 42px; }
   .hero-brand { gap: 11px; }
   .hero-brand h1 { font-size: 25px; letter-spacing: .04em; }
   .hero-sub { margin: 10px 0 20px; font-size: 12px; }

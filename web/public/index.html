@@ -21,8 +21,8 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%231b88ee'/%3E%3Cpath d='M14 19c6.5-1.8 12.5-.8 18 2.6 5.5-3.4 11.5-4.4 18-2.6v26c-6.5-1.8-12.5-.8-18 2.6-5.5-3.4-11.5-4.4-18-2.6V19z' fill='%23fff'/%3E%3Cpath d='M32 21.6v26' stroke='%231b88ee' stroke-width='2.6'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="./styles.css?v=20261230">
+  <link rel="icon" type="image/svg+xml" href="./assets/logo.svg">
+  <link rel="stylesheet" href="./styles.css?v=20261231">
   <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
 </head>
 <body>
@@ -30,7 +30,7 @@
     <div class="topbar-inner">
       <a class="brand-mini" href="#top" aria-label="回到顶部">
         <span class="brand-logo sm" aria-hidden="true">
-          <svg viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="#1b88ee"/><path d="M14 19c6.5-1.8 12.5-.8 18 2.6 5.5-3.4 11.5-4.4 18-2.6v26c-6.5-1.8-12.5-.8-18 2.6-5.5-3.4-11.5-4.4-18-2.6V19z" fill="#fff"/><path d="M32 21.6v26" stroke="#1b88ee" stroke-width="2.6"/></svg>
+          <img src="./assets/logo.svg" alt="" width="128" height="128">
         </span>
         <span>读书无禁区</span>
       </a>
@@ -55,7 +55,7 @@
     <div class="hero-inner">
       <div class="hero-brand">
         <span class="brand-logo lg" aria-hidden="true">
-          <svg viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="#1b88ee"/><path d="M14 19c6.5-1.8 12.5-.8 18 2.6 5.5-3.4 11.5-4.4 18-2.6v26c-6.5-1.8-12.5-.8-18 2.6-5.5-3.4-11.5-4.4-18-2.6V19z" fill="#fff"/><path d="M32 21.6v26" stroke="#1b88ee" stroke-width="2.6"/></svg>
+          <img src="./assets/logo.svg" alt="" width="128" height="128">
         </span>
         <h1>读书无禁区</h1>
       </div>
@@ -110,7 +110,7 @@
       <main class="book-area">
         <div id="bookGrid" class="book-grid" aria-live="polite"></div>
         <div id="empty" class="empty" hidden>
-          <svg class="empty-icon" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 12c5.5-1.5 11-.7 16 2.2 5-2.9 10.5-3.7 16-2.2v23c-5.5-1.5-11-.7-16 2.2-5-2.9-10.5-3.7-16-2.2V12z"/><path d="M24 14.2v23"/></svg>
+          <img class="empty-logo" src="./assets/logo-mark.svg" alt="" width="128" height="128" aria-hidden="true">
           <h2>没有找到匹配的书</h2>
           <p>换个关键词，或者放宽筛选条件试试。</p>
           <button type="button" id="resetFilters">重置筛选</button>
@@ -121,7 +121,8 @@
 
     <section class="overview-section" id="overview" aria-label="阅读概览">
       <div class="section-head">
-        <div class="shelf-title-line">
+        <div class="shelf-title-line overview-title-line">
+          <img class="section-logo" src="./assets/logo.svg" alt="" width="128" height="128" aria-hidden="true">
           <h2>阅读概览</h2>
           <span class="section-note">按年度统计阅读时长分布</span>
         </div>
@@ -129,6 +130,7 @@
       </div>
 
       <div class="overview-card">
+        <img class="overview-watermark" src="./assets/logo-mark.svg" alt="" width="128" height="128" aria-hidden="true">
         <div class="ov-heatmap-block">
           <div class="panel-head">
             <div>
@@ -193,6 +195,6 @@
   <aside id="drawer" class="drawer" role="dialog" aria-modal="true" aria-label="书籍详情" hidden></aside>
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script type="module" src="./js/app.js?v=20261230"></script>
+  <script type="module" src="./js/app.js?v=20261231"></script>
 </body>
 </html>

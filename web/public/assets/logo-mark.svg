@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="mark-title mark-desc">
+  <title id="mark-title">读书无禁区独角兽线稿标志</title>
+  <desc id="mark-desc">彩色独角兽、打开的书、地球弧线与星光组成的透明底标志。</desc>
+  <g id="globe" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="64" cy="52" r="40" stroke="#56bdae" stroke-opacity=".58" stroke-width="3"/>
+    <path d="M24 52h80M64 12c-11 11-17 24-17 40s6 29 17 40c11-11 17-24 17-40s-6-29-17-40Z" stroke="#1b88ee" stroke-opacity=".28" stroke-width="2.5"/>
+    <path d="M17 70c12 25 63 30 91 5 12-11 13-24 4-34" stroke="#56bdae" stroke-width="3"/>
+  </g>
+  <g id="unicorn" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M51 28C37 23 25 31 25 45 14 52 13 67 22 76c1-10 8-14 17-19 13-7 18-18 22-27Z" fill="#f6a8c9"/>
+    <path d="M31 47c-9 8-8 21 1 27-2 8 2 15 9 18-1-9 5-15 12-20 9-7 12-18 13-28-10 11-22 12-35 3Z" fill="#80d8e8"/>
+    <path d="M48 29c-8-8-20-4-24 5 8-2 16 1 21 7Z" fill="#c4b5fd"/>
+    <path d="M66 7 78 30H56Z" fill="#ffd166"/>
+    <path d="m63 15 11 3M60 22l15 3" fill="none" stroke="#dfa13b" stroke-width="2"/>
+    <path d="M48 36c-5-13-2-21 5-24 7 6 10 14 7 23Z" fill="#fff" stroke="#1b88ee" stroke-width="2.5"/>
+    <path d="M51 29c-2-6-1-10 2-12 3 4 4 8 3 12Z" fill="#f6a8c9"/>
+    <path d="M46 39c5-10 16-15 28-13 12 1 20 7 25 16l9 6c5 3 5 10 1 14-3 3-8 4-14 4l-8 1c-5 8-13 13-24 13-17 0-30-11-30-25 0-7 4-13 13-16Z" fill="#fff" stroke="#1b88ee" stroke-width="2.5"/>
+    <path d="M56 32c7-9 20-8 27-1-9-1-14 4-15 11-3-6-7-9-12-10Z" fill="#f6a8c9"/>
+    <path d="M78 44c4 4 8 4 12 0" fill="none" stroke="#212832" stroke-width="3"/>
+    <circle cx="101" cy="53" r="2" fill="#5d646e"/>
+    <circle cx="91" cy="57" r="4.5" fill="#f6a8c9" fill-opacity=".65"/>
+    <path d="M99 61c-3 3-7 3-11 1" fill="none" stroke="#5d646e" stroke-width="2.3"/>
+  </g>
+  <g id="book" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M24 77c15-3 28 0 40 9 12-9 25-12 40-9v25c-15-3-28 0-40 9-12-9-25-12-40-9V77Z" fill="#fff" stroke="#1b88ee" stroke-width="2.5"/>
+    <path d="M64 86c12-9 25-12 40-9v25c-15-3-28 0-40 9V86Z" fill="#fff1cf"/>
+    <path d="M64 86v25M33 87c10-1 18 1 24 5M33 95c10-1 18 1 24 5M95 87c-10-1-18 1-24 5M95 95c-10-1-18 1-24 5" fill="none" stroke="#1b88ee" stroke-width="2.7"/>
+    <path d="M40 77c1-6 5-9 10-8 6 1 9 6 7 12l-3 7H41Z" fill="#fff" stroke="#1b88ee" stroke-width="2"/>
+    <path d="M41 84h14l-2 6H41Z" fill="#788497"/>
+    <path d="M72 81c0-6 4-10 10-10s10 4 10 10l-2 7H74Z" fill="#fff" stroke="#1b88ee" stroke-width="2"/>
+    <path d="M74 84h17l-2 6H74Z" fill="#788497"/>
+  </g>
+  <g id="sparkles">
+    <path d="m106 13 2.8 6.5 6.5 2.8-6.5 2.8-2.8 6.5-2.8-6.5-6.5-2.8 6.5-2.8Z" fill="#ffd166"/>
+    <path d="m18 22 1.8 4.2 4.2 1.8-4.2 1.8-1.8 4.2-1.8-4.2-4.2-1.8 4.2-1.8Z" fill="#ff9b8a"/>
+    <circle cx="111" cy="70" r="4" fill="#ff9b8a"/>
+  </g>
+</svg>
