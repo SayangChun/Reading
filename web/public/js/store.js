@@ -141,6 +141,7 @@ export function createStore() {
         years: payload.years || [],
         categoryStats: payload.categoryStats || [],
         heatmaps: payload.heatmaps || {},
+        dailyQuotes: payload.dailyQuotes || [],
       };
       if (!state.year && data.years.length) {
         state.year = data.years[0].year;

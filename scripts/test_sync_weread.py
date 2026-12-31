@@ -70,6 +70,9 @@ def make_fixture(root: Path) -> Path:
             },
             "progress": {"book": {"progress": 45, "readingTime": 1234,
                                   "summary": "私密阅读位置上下文摘录RRR", **(extra_pb or {})}},
+            "chapters": {"chapters": [
+                {"chapterUid": 7, "chapterIdx": 3, "title": "第三章 公开目录章节名"},
+            ]},
             "highlights": {"updated": [
                 {"markText": "这段私密划线原文ABCDEFGHIJKLMN", "bookmarkId": "bm1", "createTime": 1797000001}
             ]},
@@ -148,6 +151,93 @@ def make_fixture(root: Path) -> Path:
     })
     # 造一个 yuedujilu 风格的文件放在旁边，验证管线绝不读它
     write_json(data / "reviews.json", [{"book_id": "111", "content": "旧数据源书评绝不能出现"}])
+
+    # ---------------- 每日一句测试诱饵：公开候选 vs 各类私密/受限诱饵 ----------------
+    def add_review(bid, rv, detail_flags=None):
+        bp = data / "books" / f"{bid}.json"
+        obj = json.loads(bp.read_text(encoding="utf-8"))
+        obj["myReviews"]["reviews"].append({"reviewId": rv.get("reviewId"), "review": rv})
+        write_json(bp, obj)
+        if detail_flags is not None:
+            df = dict(detail_flags)
+            write_json(data / "review_details" / f"{rv['reviewId']}.json", {
+                "reviewId": rv["reviewId"], "review": df,
+                "htmlContent": "<p>详情正文绝不能被读取</p>",
+                "comments": [{"content": "评论内容绝不能被读取"}],
+            })
+
+    # 1) 完全公开（全 0）：应进池，并拆成「划线」与「想法」两条
+    add_review("111", {
+        "reviewId": "PUB_REVIEW_ID_0001", "type": 1, "flag": 0,
+        "isPrivate": 0, "friendship": 0, "notVisibleToFriends": 0, "onlyVisibleOneBook": 0,
+        "abstract": "公开想法附带的划线原文111", "content": "我公开发表的想法正文AAA",
+        "chapterUid": 7, "createTime": 1760000000, "userVid": "381228955",
+    }, detail_flags={"isPrivate": 0, "friendship": 0, "notVisibleToFriends": 0, "onlyVisibleOneBook": 0, "flag": 0})
+
+    # 2) proto 默认零值缺省（isPrivate/flag 等字段未出现）：仍属公开，应进池
+    add_review("111", {
+        "reviewId": "PUB_REVIEW_ID_0002", "type": 1,
+        "abstract": "缺省零值的公开划线222", "content": "缺省零值的公开想法BBB",
+        "chapterUid": 7, "createTime": 1760000100,
+    })
+
+    # 2b) 另一本非私密书上的公开想法：验证多书出处
+    add_review("222", {
+        "reviewId": "PUB_REVIEW_ID_0003", "type": 1, "flag": 0, "isPrivate": 0,
+        "abstract": "第二本书公开划线333", "content": "第二本书公开想法CCC",
+        "chapterUid": 7, "createTime": 1760000150,
+    })
+
+    # 以下全部必须被排除：
+    add_review("111", {  # 私密（isPrivate=1, flag=8）
+        "reviewId": "PRIV_REVIEW_0001", "type": 1, "isPrivate": 1, "flag": 8,
+        "abstract": "私密想法里的划线EEE", "content": "私密想法正文FFF", "createTime": 1760000200,
+    })
+    add_review("111", {  # 仅互相关注可见（friendship=1）
+        "reviewId": "FRIEND_REVIEW_001", "type": 1, "isPrivate": 0, "friendship": 1, "flag": 0,
+        "abstract": "仅关注可见划线GGG", "content": "仅关注可见想法HHH", "createTime": 1760000201,
+    })
+    add_review("111", {  # 屏蔽好友（notVisibleToFriends=1，即使 flag=0 也拦截）
+        "reviewId": "BLOCKFRIEND_RV_001", "type": 1, "isPrivate": 0, "friendship": 0,
+        "notVisibleToFriends": 1, "flag": 0,
+        "abstract": "屏蔽好友的划线III", "content": "屏蔽好友的想法JJJ", "createTime": 1760000202,
+    })
+    add_review("111", {  # 仅本书可见（onlyVisibleOneBook=1, flag=1073741824）
+        "reviewId": "ONEBOOK_REVIEW_001", "type": 1, "isPrivate": 0,
+        "onlyVisibleOneBook": 1, "flag": 1073741824,
+        "abstract": "仅本书可见划线KKK", "content": "仅本书可见想法LLL", "createTime": 1760000203,
+    })
+    add_review("111", {  # 列表里写公开、详情里却是私密（详情交叉校验必须拦截）
+        "reviewId": "CONFLICT_RV_0001", "type": 1, "isPrivate": 0, "flag": 0,
+        "abstract": "列表公开详情私密划线MMM", "content": "列表公开详情私密想法NNN", "createTime": 1760000204,
+    }, detail_flags={"isPrivate": 1, "friendship": 0, "notVisibleToFriends": 0, "onlyVisibleOneBook": 0, "flag": 8})
+    add_review("111", {  # @他人 的不进
+        "reviewId": "ATUSER_RV_000001", "type": 1, "isPrivate": 0, "flag": 0,
+        "atUserVids": ["999888777"], "abstract": "艾特他人的公开划线OOO", "content": "艾特他人的想法PPP", "createTime": 1760000205,
+    })
+    add_review("111", {  # type=4 整本书评不进（本功能只做划线/想法）
+        "reviewId": "BOOKREVIEW_RV_001", "type": 4, "isPrivate": 0, "flag": 0, "star": 100,
+        "content": "公开整本书评也不进每日一句QQQ", "createTime": 1760000206,
+    })
+    add_review(secret_id, {  # 私密书架书即使想法标公开也绝不进
+        "reviewId": "SECRETBOOK_RV_001", "type": 1, "isPrivate": 0, "flag": 0,
+        "abstract": "私密书架书的公开想法划线RRR", "content": "私密书架书的公开想法SSS", "createTime": 1760000207,
+    })
+    add_review("444", {  # 已移出当前书架（shelf.json 无此书）的书无法确认当前 secret，不进
+        "reviewId": "OFFSHELF_RV_0001", "type": 1, "isPrivate": 0, "flag": 0,
+        "abstract": "已下架书的公开想法划线TTT", "content": "已下架书的公开想法UUU", "createTime": 1760000208,
+    })
+    # 导入文件 CB_ 书（即便 secret=0）不进
+    shelf_path = data / "shelf.json"
+    shelf_obj = json.loads(shelf_path.read_text(encoding="utf-8"))
+    shelf_obj["books"].append({"bookId": "CB_IMPORT001", "title": "导入文件书名VVV", "author": "某人", "secret": 0})
+    write_json(shelf_path, shelf_obj)
+    cb_obj = book_obj("CB_IMPORT001", "导入文件书名VVV", "导入简介", secret=0)
+    write_json(data / "books" / "CB_IMPORT001.json", cb_obj)
+    add_review("CB_IMPORT001", {
+        "reviewId": "IMPORT_RV_000001", "type": 1, "isPrivate": 0, "flag": 0,
+        "abstract": "导入文件公开想法划线WWW", "content": "导入文件公开想法XXX", "createTime": 1760000209,
+    })
     return root
 
 
@@ -186,6 +276,19 @@ class SyncWereadTest(unittest.TestCase):
                 "私人书单分组名AAA", "笔记最多", "旧数据源书评绝不能出现", "myRating",
                 "偏好下午阅读", "notesCount", "noteCount", "reviewCount",
                 "藏书组闲置书", "未识别组名的书", "读最久补全书",  # 被隐藏的闲置书连书名都不进公开产物
+                # 每日一句：所有私密/受限/不合口径的想法诱饵一律不出现
+                "私密想法里的划线EEE", "私密想法正文FFF",
+                "仅关注可见划线GGG", "仅关注可见想法HHH",
+                "屏蔽好友的划线III", "屏蔽好友的想法JJJ",
+                "仅本书可见划线KKK", "仅本书可见想法LLL",
+                "列表公开详情私密划线MMM", "列表公开详情私密想法NNN",
+                "艾特他人的公开划线OOO", "艾特他人的想法PPP",
+                "公开整本书评也不进每日一句QQQ",
+                "私密书架书的公开想法划线RRR", "私密书架书的公开想法SSS",
+                "已下架书的公开想法划线TTT", "已下架书的公开想法UUU",
+                "导入文件公开想法划线WWW", "导入文件公开想法XXX", "导入文件书名VVV",
+                "详情正文绝不能被读取", "评论内容绝不能被读取",
+                "PUB_REVIEW_ID_0001", "PRIV_REVIEW_0001",  # reviewId 绝不输出
             ]:
                 self.assertNotIn(forbidden, blob, f"泄露了：{forbidden}")
 
@@ -344,6 +447,76 @@ class SyncWereadTest(unittest.TestCase):
             with self.assertRaises(sw.PrivacyLeakError):
                 sw.assert_no_leaks(ds4, sw.render_readme(ds4), canaries)
 
+    def test_daily_quotes_public_only_and_provenance(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src_root = make_fixture(Path(tmp) / "weread_backup")
+            ds, readme, canaries, src = self.build(src_root)
+            quotes = ds["dailyQuotes"]
+
+            # 只有三条公开想法合格，每条拆成 划线 + 想法，共 6 条
+            self.assertEqual(len(quotes), 6)
+            self.assertEqual({q["kind"] for q in quotes}, {"划线", "想法"})
+            self.assertEqual({q["id"] for q in quotes}, {"q001", "q002", "q003", "q004", "q005", "q006"})
+            for q in quotes:
+                self.assertEqual(set(q.keys()), sw.ALLOWED_DAILY_QUOTE_KEYS)
+                self.assertIn(q["bookId"], ("111", "222"))
+                self.assertEqual(q["chapter"], "第三章 公开目录章节名")
+                self.assertEqual(q["bookUrl"], f"https://weread.qq.com/book-detail?type=1&v={q['bookId']}")
+                expected_title = "公开已读书" if q["bookId"] == "111" else "公开在读中"
+                self.assertEqual(q["bookTitle"], expected_title)
+
+            texts = {q["text"] for q in quotes}
+            self.assertEqual(texts, {
+                "公开想法附带的划线原文111", "我公开发表的想法正文AAA",
+                "缺省零值的公开划线222", "缺省零值的公开想法BBB",
+                "第二本书公开划线333", "第二本书公开想法CCC",
+            })
+            # 想法条目附带同一公开想法的 abstract 作为原文引用；划线条目 passage 为 None
+            for q in quotes:
+                if q["kind"] == "想法":
+                    self.assertTrue(q["passage"])
+                else:
+                    self.assertIsNone(q["passage"])
+
+            # 相邻条目 kind 严格交替，且相邻两天不来自同一条想法
+            self.assertTrue(all(quotes[i]["kind"] != quotes[i + 1]["kind"] for i in range(len(quotes) - 1)))
+            for i in range(len(quotes) - 1):
+                a_parts = {p for p in (quotes[i]["text"], quotes[i]["passage"]) if p}
+                b_parts = {p for p in (quotes[i + 1]["text"], quotes[i + 1]["passage"]) if p}
+                self.assertFalse(a_parts & b_parts, f"相邻两条不应来自同一条想法：{i}, {i+1}")
+
+            # 私密纯划线 markText 绝不进入每日一句
+            all_q_text = json.dumps(quotes, ensure_ascii=False)
+            self.assertNotIn("这段私密划线原文ABCDEFGHIJKLMN", all_q_text)
+
+            # 血缘拦截：篡改 text / 夹带一条 / 漏掉一条 / 调换顺序 全部拒绝
+            for mutator in (
+                lambda d: d["dailyQuotes"][0].update({"text": "私密想法正文FFF"}),
+                lambda d: d["dailyQuotes"].append(copy.deepcopy(d["dailyQuotes"][0])),
+                lambda d: d["dailyQuotes"].pop(),
+                lambda d: d["dailyQuotes"].reverse(),
+            ):
+                bad = copy.deepcopy(ds)
+                mutator(bad)
+                with self.assertRaises(sw.PrivacyLeakError):
+                    sw.verify_provenance(bad, src)
+
+            # 白名单拦截：多出 reviewId 或 content 字段
+            bad_key = copy.deepcopy(ds)
+            bad_key["dailyQuotes"][0]["reviewId"] = "PUB_REVIEW_ID_0001"
+            with self.assertRaises(sw.PrivacyLeakError):
+                sw.assert_no_leaks(bad_key, readme, canaries)
+            bad_url = copy.deepcopy(ds)
+            bad_url["dailyQuotes"][0]["bookUrl"] = "https://evil.example.com/x"
+            with self.assertRaises(sw.PrivacyLeakError):
+                sw.assert_no_leaks(bad_url, readme, canaries)
+
+            # 没有任何公开想法时返回空数组，前端隐藏卡片即可，不报错
+            empty_src = copy.deepcopy(src)
+            for bid in list(empty_src["books_json"]):
+                empty_src["books_json"][bid]["myReviews"] = {"reviews": [], "totalCount": 0}
+            self.assertEqual(sw.build_public_daily_quotes(empty_src), [])
+
     def test_group_name_keywords(self):
         self.assertEqual(sw.group_status_from_name("藏书"), "闲置")
         self.assertEqual(sw.group_status_from_name("闲置的书"), "闲置")
@@ -377,6 +550,10 @@ class SyncWereadTest(unittest.TestCase):
             self.assertLess(len(ds["books"]), 30)
             self.assertTrue(all(b["status"] in ("已读完", "在读") for b in ds["books"]))
             self.assertEqual(ds["stats"]["idle"], 0)
+            self.assertIsInstance(ds["dailyQuotes"], list)
+            self.assertGreater(len(ds["dailyQuotes"]), 0)
+            self.assertTrue(all(set(q.keys()) == sw.ALLOWED_DAILY_QUOTE_KEYS for q in ds["dailyQuotes"]))
+            self.assertTrue(all(q["kind"] in ("划线", "想法") for q in ds["dailyQuotes"]))
 
 
 def readme_or(ds):

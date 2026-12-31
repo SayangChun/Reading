@@ -3,6 +3,7 @@
 import { fetchDataset } from './api.js';
 import { createStore, select, SORT_OPTIONS, RECOMMEND_OPTIONS } from './store.js';
 import { initTheme } from './theme.js';
+import { selectDailyQuote, todayIsoCn } from './daily.js';
 import * as R from './render.js';
 
 const $ = (id) => document.getElementById(id);
@@ -13,6 +14,7 @@ const els = {
   result: $('resultCount'), origin: $('dataOrigin'),
   hmTitle: $('heatmapTitle'), hmSub: $('heatmapSub'), hmWrap: $('heatmapWrap'), hmReadout: $('hmReadout'),
   monthlyChart: $('monthlyChart'), categoryBars: $('categoryBars'),
+  dailySection: $('daily'), dailyCard: $('dailyCard'), dailyShuffle: $('dailyShuffle'),
   footerMeta: $('footerMeta'), themeToggle: $('themeToggle'), refreshBtn: $('refreshBtn'),
   drawer: $('drawer'), backdrop: $('drawerBackdrop'), toast: $('toast'),
 };
@@ -21,6 +23,7 @@ const store = createStore();
 let firstPaint = true;
 let loading = false;
 let lastFocus = null;
+let dailyOffset = 0;
 
 /* ---------- theme ---------- */
 /* 逻辑在 theme.js：默认跟随系统并监听 prefers-color-scheme 实时切换，也可手动在 跟随系统/浅色/深色 间循环 */
@@ -43,6 +46,13 @@ function renderCharts(data, state) {
   R.renderMonthly(els.monthlyChart, yearObj, activeYear);
 }
 
+function renderDaily() {
+  if (!els.dailySection || !els.dailyCard) return;
+  const data = store.getData();
+  const pick = selectDailyQuote(data.dailyQuotes || [], { offset: dailyOffset });
+  R.renderDailyQuote(els.dailySection, els.dailyCard, pick, data.books || []);
+}
+
 function renderAll({ animate = false } = {}) {
   const state = store.getState();
   const data = store.getData();
@@ -51,6 +61,7 @@ function renderAll({ animate = false } = {}) {
 
   R.renderStats(els.stats, data, state);
   renderCharts(data, state);
+  renderDaily();
   R.renderCategoryBars(els.categoryBars, data.categoryStats);
   R.renderChips(els.chips, data.stats, state);
   R.renderCategorySelect(els.category, books, state.category);
@@ -78,6 +89,7 @@ async function load({ manual = false } = {}) {
   try {
     const payload = await fetchDataset();
     store.setData(payload);
+    dailyOffset = 0;
     els.errorBox.hidden = true;
     renderAll({ animate: firstPaint });
     firstPaint = false;
@@ -165,6 +177,31 @@ function bindEvents() {
   els.errorBox.addEventListener('click', (e) => {
     if (e.target.id === 'retryLoad') load({ manual: true });
   });
+
+  if (els.dailyShuffle) {
+    els.dailyShuffle.addEventListener('click', () => {
+      dailyOffset += 1;
+      renderDaily();
+    });
+  }
+  if (els.dailyCard) {
+    els.dailyCard.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-open-book]');
+      if (btn) openDrawer(btn.dataset.openBook);
+    });
+  }
+  // 页面长时间开着时，跨东八区零点后自动切到新一天的每日一句
+  let lastDailyDate = todayIsoCn();
+  const syncDailyRollover = () => {
+    const cur = todayIsoCn();
+    if (cur !== lastDailyDate) {
+      lastDailyDate = cur;
+      dailyOffset = 0;
+      renderDaily();
+    }
+  };
+  document.addEventListener('visibilitychange', syncDailyRollover);
+  window.setInterval(syncDailyRollover, 60 * 1000);
 
   els.refreshBtn.addEventListener('click', () => load({ manual: true }));
 

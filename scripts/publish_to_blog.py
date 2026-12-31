@@ -23,7 +23,10 @@ ALLOWED_STATUSES = {"已读完", "在读"}
 FORBIDDEN_KEYS = {
     "review", "reviews", "myReviews", "myRating", "highlights", "highlight",
     "markText", "abstract", "summary", "noteCount", "userVid", "signature",
-    "vDesc", "avatar", "secret", "content",
+    "vDesc", "avatar", "secret", "content", "reviewId", "htmlContent", "bookmarkId",
+}
+ALLOWED_QUOTE_KEYS = {
+    "id", "kind", "text", "passage", "bookId", "bookTitle", "author", "chapter", "date", "bookUrl",
 }
 
 
@@ -45,6 +48,17 @@ def verify_public_dir(public_dir: Path) -> dict:
         bad = FORBIDDEN_KEYS.intersection(b.keys())
         if bad:
             raise SystemExit(f"[ERROR] 快照含敏感字段 {sorted(bad)}，拒绝发布")
+    quotes = ds.get("dailyQuotes") or []
+    if not isinstance(quotes, list):
+        raise SystemExit("[ERROR] dailyQuotes 不是数组，拒绝发布")
+    for q in quotes:
+        if not isinstance(q, dict) or set(q.keys()) != ALLOWED_QUOTE_KEYS:
+            raise SystemExit("[ERROR] dailyQuotes 出现非白名单字段，拒绝发布")
+        if q.get("kind") not in ("划线", "想法") or not isinstance(q.get("text"), str) or not q["text"].strip():
+            raise SystemExit("[ERROR] dailyQuotes 内容或类型不合法，拒绝发布")
+        if q.get("bookUrl") is not None and not str(q["bookUrl"]).startswith("https://weread.qq.com/"):
+            raise SystemExit("[ERROR] dailyQuotes bookUrl 非微信读书官方链接，拒绝发布")
+    print(f"[OK] 发布前校验：公开书目 {len(ds.get('books', []))} 本，每日一句公开池 {len(quotes)} 条")
     return ds
 
 

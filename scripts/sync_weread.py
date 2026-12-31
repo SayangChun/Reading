@@ -6,19 +6,32 @@ sync_weread.py — 只从 SayangChun/weread_backup 生成公开网站数据与 R
 硬约束（写死在代码里，不提供关闭开关）：
   1. 唯一数据源是 weread_backup 检出目录（必须含 data/shelf.json 与 data/manifest.json）。
      绝不读取 yuedujilu 的 books.json / reviews.json / BOOK.db，也不调外部图书搜索 API。
-  2. 微信读书「私密书架」标记 secret == 1 的书整本剔除（卡片、统计计数、封面、README 均不出现）。
+  2. 微信读书「私密书架」标记 secret == 1 的书整本剔除（卡片、统计计数、封面、README、每日一句均不出现）。
   3. 字段白名单输出。绝不展示：
-     - 个人想法 / 点评 / 书评（myReviews：content、abstract、htmlContent、title 等）
-     - 划线原文（highlights.markText）与书签内容
-     - 笔记 Markdown（data/notes/*.md 根本不读）
-     - 个人评分（newRatingDetail.myRating）
-     - 个人资料（userVid、昵称、头像、签名 signature / vDesc、勋章）
+     - 私密或受限范围的个人想法 / 点评 / 书评、纯个人划线书签（highlights.markText）
+     - 笔记 Markdown（data/notes/*.md 根本不读）与想法详情里的评论/点赞/htmlContent
+     - 个人评分（newRatingDetail.myRating 与 review.star）
+     - 个人资料（userVid、昵称、头像、签名 signature / vDesc、勋章）与 reviewId（其前缀含 userVid）
      - 阅读位置上下文摘录（progress.book.summary）
      - 自定义书架分组名（分组名仅在本地用于推导「已读完 / 在读 / 闲置」粗状态，组名本身绝不写出）、
        笔记条数、分时段作息分布（preferTime）
-  4. 写出前执行「反向泄露自检」：把源库里的想法原文、划线原文、私密书名/ID、
-     个人签名与 userVid 收集成金丝雀语料，在最终 JSON 与 README 里做归一化子串扫描，
-     命中任何一条立即中止且不写入文件（报错日志绝不打印私密原文本身）。
+  4. 「每日一句」（dailyQuotes）的唯一公开口径（2026-12-31 用户明确要求展示公开划线或想法）：
+     只从 myReviews 中 type == 1（划线想法）的条目提取，且必须同时满足：
+       a) 书籍当前在 shelf.json 中显式 secret == 0（非私密书架），且 bookId 为纯数字正规电子书
+          （排除 CB_ 导入文件、MP_ 公众号；已移出书架的书因无法确认当前 secret 状态而不取）；
+       b) 想法本身 flag == 0，且 isPrivate、friendship、notVisibleToFriends、onlyVisibleOneBook 全为 0/未设置，
+          atUserVids 为空。依据微信读书官方前端文案：isPrivate=1 为「私密·仅自己可见」，friendship=1 为
+          「关注·仅互相关注可见」，notVisibleToFriends=1 为「屏蔽好友·仅未关注你的人可见」，
+          onlyVisibleOneBook=1 为仅单本书范围内展示——以上受限范围一律不公开到本网站；
+       c) 若 review_details 中有该 reviewId 的详情，详情的上述 5 个数值标记也必须全为 0
+          （load_source 只抽取这 5 个整数标记到内存，不读取详情正文/评论/点赞）；
+       d) 「划线」条目 text = 该公开想法自带的 abstract（发表公开想法时一同公开的划线原文）；
+          「想法」条目 text = 该公开想法的 content，passage = 同一条公开想法的 abstract（可为 None）。
+     注意：/book/bookmarklist（highlights.updated 的 markText）是个人划线书签导出，本身没有公开/私密标记，
+     绝不作为公开划线输出；popularHighlights（/book/bestbookmarks）属于其他代表用户（userVid 非本人），也不使用。
+     输出条目 id 只用顺序编号 q001…，绝不输出 reviewId / bookmarkId / userVid。
+  5. 写出前强制三道自检：字段白名单 → 数据血缘精确比对（含 dailyQuotes 与公开候选池完全相等）
+     → 秘密子串与敏感键名扫描。任一不过立即抛错，不写盘、不打印私密原文。
 
 展示的数据仅限：
   - 公开书目元数据：书名、作者、译者、出版社、出版时间、ISBN、分类、封面 URL、出版社简介、
@@ -27,7 +40,8 @@ sync_weread.py — 只从 SayangChun/weread_backup 生成公开网站数据与 R
     读完日期、最近阅读日期（均按东八区 Asia/Shanghai 计算）；
     「标记读完」时间偏晚的书可在 scripts/finish_date_overrides.json 手动校正读完日期（只覆盖 finishDate，不改源库）；
   - 聚合阅读统计：累计阅读时长、阅读天数、每日阅读时长热力图（东八区切日）、
-    月度阅读时长、一级分类阅读时长分布。
+    月度阅读时长、一级分类阅读时长分布；
+  - 每日一句公开轮换池（dailyQuotes）：仅上述严格公开口径的划线原文与想法及其出处（书名、作者、章节、发表日期）。
 """
 from __future__ import annotations
 
@@ -70,8 +84,20 @@ ALLOWED_BOOK_KEYS = frozenset({
 })
 ALLOWED_TOP_KEYS = frozenset({
     "schema", "generatedAt", "meta", "overview", "stats", "categoryStats",
-    "years", "heatmaps", "books",
+    "years", "heatmaps", "books", "dailyQuotes",
 })
+ALLOWED_DAILY_QUOTE_KEYS = frozenset({
+    "id", "kind", "text", "passage",
+    "bookId", "bookTitle", "author", "chapter", "date", "bookUrl",
+})
+PUBLIC_QUOTE_KINDS = ("划线", "想法")
+DAILY_THOUGHT_TYPE = 1                 # myReviews 中 type=1 为划线想法；type=4 整本书评不进每日一句
+QUOTE_TEXT_MAX = 600
+QUOTE_PASSAGE_MAX = 600
+QUOTE_CHAPTER_MAX = 50
+QUOTE_TITLE_MAX = 120
+QUOTE_AUTHOR_MAX = 80
+QUOTE_VISIBILITY_INT_KEYS = ("isPrivate", "friendship", "notVisibleToFriends", "onlyVisibleOneBook", "flag")
 ALLOWED_STATUSES = ("已读完", "在读", "闲置")  # 内部分类允许三态
 PUBLIC_STATUSES = ("已读完", "在读")            # 公开产物只允许这两态
 PUBLIC_SHELF_MIN_PROGRESS = 50                  # 读了大半：进度 >= 50% 的闲置书也保留
@@ -222,12 +248,27 @@ def load_source(data_dir: Path):
                 daymap[s] = daymap.get(s, 0) + seconds
         daily_by_year[year] = daymap
 
+    # 想法详情交叉校验：只从 review_details/*.json 提取 5 个数值可见性标记到内存，
+    # 绝不把详情里的 content / htmlContent / comments / likes / author 等读进 src。
+    review_flags = {}
+    details_dir = data_dir / "review_details"
+    if details_dir.is_dir():
+        for p in sorted(details_dir.glob("*.json")):
+            d = jload(p)
+            if not isinstance(d, dict) or not isinstance(d.get("review"), dict):
+                continue
+            rv = d["review"]
+            rid = str(d.get("reviewId") or rv.get("reviewId") or "")
+            if rid:
+                review_flags[rid] = {k: to_int(rv.get(k), 0) for k in QUOTE_VISIBILITY_INT_KEYS}
+
     return {
         "shelf": shelf,
         "manifest": manifest,
         "overall": overall,
         "books_json": books_json,
         "daily_by_year": daily_by_year,
+        "review_flags": review_flags,
     }
 
 
@@ -370,6 +411,183 @@ def is_public_shelf_book(status: str, progress: int | None) -> bool:
     if status in PUBLIC_STATUSES:
         return True
     return progress is not None and progress >= PUBLIC_SHELF_MIN_PROGRESS
+
+
+# ---------------------------------------------------------------------------
+# 每日一句：仅「所有人可见」的公开划线想法与其关联划线原文
+# ---------------------------------------------------------------------------
+def clean_quote_text(v, max_len: int) -> str:
+    """清洗想法正文/划线原文：纯文本清洗（不解构出标签 HTML），前端渲染时再做 HTML 转义。"""
+    return clean_str(v, max_len).replace("\t", " ").strip()
+
+
+def is_public_thought_visibility(rv, detail_flags: dict | None = None) -> bool:
+    """判断一条想法是否属于微信读书「公开 · 所有人可见」。
+
+    依据官方网页前端 WriteReviewPanel 的四档 privateState 映射：
+      0 公开（所有人可见）            -> isPrivate=0, friendship=0, notVisibleToFriends=0, flag=0
+      1 关注（仅互相关注可见）        -> friendship=1
+      2 私密（仅自己可见）            -> isPrivate=1, flag=8
+      3 屏蔽好友（仅未关注你的人可见） -> notVisibleToFriends=1
+    另外 App 端 onlyVisibleOneBook=1（flag=1073741824）属于限定在单本书内展示，也不视为大众公开。
+    因此这 5 个数值标记必须全部为 0（proto 默认值缺省按 0 处理），且 @他人列表为空。
+    detail_flags 若提供（来自 review_details 的 5 个整数标记），同样必须全为 0。
+    """
+    if not isinstance(rv, dict):
+        return False
+    for src_flags in (rv, detail_flags):
+        if src_flags is None:
+            continue
+        for k in QUOTE_VISIBILITY_INT_KEYS:
+            if to_int(src_flags.get(k), 0) != 0:
+                return False
+    if rv.get("atUserVids"):
+        return False
+    return True
+
+
+def _quote_chapter_title(bj: dict, rv: dict) -> str | None:
+    chapters_obj = bj.get("chapters") if isinstance(bj.get("chapters"), dict) else {}
+    ch_map = {}
+    for c in (chapters_obj.get("chapters") or []):
+        if isinstance(c, dict) and c.get("chapterUid") is not None and c.get("title"):
+            ch_map[c.get("chapterUid")] = c.get("title")
+    raw = ch_map.get(rv.get("chapterUid")) or rv.get("chapterTitle") or rv.get("chapterName")
+    return clean_str(raw, QUOTE_CHAPTER_MAX) or None
+
+
+def _confirmed_public_quote_books(src) -> dict[str, dict]:
+    """当前 shelf.json 中显式 secret == 0、不在任何 secret 集合里的纯数字正规电子书。
+
+    已移出当前书架的书（shelf.json 中没有）无法确认此刻是否仍为私密阅读，一律不作为出处。
+    """
+    secret_ids = collect_secret_ids(src)
+    out = {}
+    for b in (src["shelf"].get("books") or []):
+        if not isinstance(b, dict) or not b.get("bookId"):
+            continue
+        bid = str(b["bookId"])
+        if bid in secret_ids or bid in out:
+            continue
+        # 必须显式 secret == 0（不靠缺省猜测），且排除 CB_ 导入文件 / MP_ 公众号等非标准书号
+        if "secret" not in b or to_int(b.get("secret"), -1) != 0:
+            continue
+        if not re.fullmatch(r"\d{1,20}", bid):
+            continue
+        out[bid] = b
+    return out
+
+
+def _quote_item(kind: str, text: str, passage: str | None, common: dict) -> dict:
+    return {
+        "id": "",  # 最终排序确定后再写顺序编号，绝不使用 reviewId / userVid
+        "kind": kind,
+        "text": text,
+        "passage": passage,
+        "bookId": common["bookId"],
+        "bookTitle": common["bookTitle"],
+        "author": common["author"],
+        "chapter": common["chapter"],
+        "date": common["date"],
+        "bookUrl": common["bookUrl"],
+    }
+
+
+def build_public_daily_quotes(src) -> list[dict]:
+    """从源库构建公开「每日一句」轮换池（纯函数、顺序确定，供构建与血缘校验共同调用）。
+
+    每个通过校验的公开划线想法最多贡献两条：
+      - 一条「划线」：text 为该公开想法的 abstract（划线原文）；
+      - 一条「想法」：text 为该公开想法的 content，passage 为同一公开想法的 abstract。
+    排列上将「想法」序列与旋转半个周期的「划线」序列交错，使得：
+      相邻日期严格交替「划线 / 想法」，且同一条想法的正文与原文相隔半个周期才再次出现。
+    """
+    public_books = _confirmed_public_quote_books(src)
+    review_flags = src.get("review_flags") or {}
+
+    hl_sorted: list[tuple[tuple[int, str], dict]] = []
+    th_sorted: list[tuple[tuple[int, str], dict]] = []
+
+    for bid in sorted(public_books.keys(), key=lambda x: int(x)):
+        bj = src["books_json"].get(bid) or {}
+        if not isinstance(bj, dict):
+            continue
+        bsh = bj.get("shelf") if isinstance(bj.get("shelf"), dict) else {}
+        if to_int(bsh.get("secret"), 0) != 0:
+            continue
+        info = bj.get("info") if isinstance(bj.get("info"), dict) else {}
+        sb = public_books[bid]
+        title = clean_str(info.get("title") or sb.get("title"), QUOTE_TITLE_MAX)
+        if not title:
+            continue
+        author = clean_str(info.get("author") or sb.get("author"), QUOTE_AUTHOR_MAX) or None
+        book_url = clean_str(info.get("deepLink") or info.get("readerLink") or sb.get("deepLink"), 500)
+        if not book_url.startswith("https://weread.qq.com/"):
+            book_url = None
+
+        mr = bj.get("myReviews") if isinstance(bj.get("myReviews"), dict) else {}
+        for item in (mr.get("reviews") or []):
+            if not isinstance(item, dict) or not isinstance(item.get("review"), dict):
+                continue
+            rv = item["review"]
+            if to_int(rv.get("type"), -1) != DAILY_THOUGHT_TYPE:
+                continue
+            rid = str(rv.get("reviewId") or item.get("reviewId") or "")  # 仅在内存排序，绝不输出
+            if not is_public_thought_visibility(rv, review_flags.get(rid)):
+                continue
+            date = ts_date(rv.get("createTime"))
+            if not date:
+                continue
+            abstract = clean_quote_text(rv.get("abstract"), QUOTE_PASSAGE_MAX)
+            thought = clean_quote_text(rv.get("content"), QUOTE_TEXT_MAX)
+            if not abstract and not thought:
+                continue
+            chapter = _quote_chapter_title(bj, rv)
+            common = {
+                "bookId": bid,
+                "bookTitle": title,
+                "author": author,
+                "chapter": chapter,
+                "date": date,
+                "bookUrl": book_url,
+            }
+            skey = (to_int(rv.get("createTime"), 0), rid)
+            if abstract:
+                hl_sorted.append((skey, _quote_item("划线", abstract, None, common)))
+            if thought:
+                th_sorted.append((skey, _quote_item("想法", thought, abstract or None, common)))
+
+    hl_sorted.sort(key=lambda pair: pair[0])
+    th_sorted.sort(key=lambda pair: pair[0])
+    hl_list = [x[1] for x in hl_sorted]
+    th_list = [x[1] for x in th_sorted]
+
+    ordered: list[dict] = []
+    if hl_list and th_list:
+        shift = (len(hl_list) // 2) % len(hl_list)
+        hl_rot = hl_list[shift:] + hl_list[:shift]
+        hi = ti = 0
+        turn_hl = True
+        while hi < len(hl_rot) or ti < len(th_list):
+            if turn_hl and hi < len(hl_rot):
+                ordered.append(hl_rot[hi])
+                hi += 1
+            elif not turn_hl and ti < len(th_list):
+                ordered.append(th_list[ti])
+                ti += 1
+            elif hi < len(hl_rot):
+                ordered.append(hl_rot[hi])
+                hi += 1
+            else:
+                ordered.append(th_list[ti])
+                ti += 1
+            turn_hl = not turn_hl
+    else:
+        ordered = hl_list or th_list
+
+    for i, q in enumerate(ordered, start=1):
+        q["id"] = f"q{i:03d}"
+    return ordered
 
 
 def build_dataset(src, source_dir: Path, finish_overrides: dict[str, str] | None = None) -> dict:
@@ -649,7 +867,7 @@ def build_dataset(src, source_dir: Path, finish_overrides: dict[str, str] | None
             "skillVersion": clean_str(manifest.get("skill_version"), 20) or None,
             "publicRepo": PUBLIC_REPO_URL,
             "timezone": "Asia/Shanghai (UTC+8)",
-            "privacyNote": "仅展示公开书目信息与聚合阅读统计，不含个人书评、想法、划线、笔记及私密书架书籍。",
+            "privacyNote": "展示公开书目信息、聚合阅读统计，以及每日一句（仅选自微信读书「公开·所有人可见」想法及其关联划线原文）；私密或受限范围想法、纯个人划线书签、笔记、个人评分与私密书架书籍均不包含。",
         },
         "overview": overview,
         "stats": stats,
@@ -657,6 +875,7 @@ def build_dataset(src, source_dir: Path, finish_overrides: dict[str, str] | None
         "years": years,
         "heatmaps": heatmaps,
         "books": out_books,
+        "dailyQuotes": build_public_daily_quotes(src),
     }
     return dataset
 
@@ -781,14 +1000,45 @@ def validate_schema_whitelist(dataset: dict) -> None:
         if b["status"] not in PUBLIC_STATUSES:
             raise PrivacyLeakError(f"第 {i} 本书状态不允许公开（只能是已读完/在读）：{b['status']}")
 
+    quotes = dataset.get("dailyQuotes")
+    if not isinstance(quotes, list):
+        raise PrivacyLeakError("dailyQuotes 必须是数组")
+    seen_qids = set()
+    for i, q in enumerate(quotes):
+        if not isinstance(q, dict) or set(q.keys()) != ALLOWED_DAILY_QUOTE_KEYS:
+            raise PrivacyLeakError(f"第 {i} 条每日一句字段不符合精确白名单（差异：{sorted(set(q.keys() if isinstance(q, dict) else []) ^ ALLOWED_DAILY_QUOTE_KEYS)}）")
+        if not isinstance(q["id"], str) or not re.fullmatch(r"q\d{3,}", q["id"]) or q["id"] in seen_qids:
+            raise PrivacyLeakError("每日一句 id 必须是唯一的顺序编号（形如 q001）")
+        seen_qids.add(q["id"])
+        if q["kind"] not in PUBLIC_QUOTE_KINDS:
+            raise PrivacyLeakError("每日一句 kind 只允许「划线」或「想法」")
+        if not isinstance(q["text"], str) or not (1 <= len(q["text"]) <= QUOTE_TEXT_MAX):
+            raise PrivacyLeakError("每日一句 text 长度不合法")
+        if q["passage"] is not None and (not isinstance(q["passage"], str) or not (1 <= len(q["passage"]) <= QUOTE_PASSAGE_MAX)):
+            raise PrivacyLeakError("每日一句 passage 长度不合法")
+        if q["kind"] == "划线" and q["passage"] is not None:
+            raise PrivacyLeakError("划线类每日一句不应重复附带 passage")
+        if not isinstance(q["bookId"], str) or not re.fullmatch(r"\d{1,20}", q["bookId"]):
+            raise PrivacyLeakError("每日一句 bookId 必须是正规电子书数字书号")
+        if not isinstance(q["bookTitle"], str) or not q["bookTitle"]:
+            raise PrivacyLeakError("每日一句缺少出处书名")
+        for nk in ("author", "chapter"):
+            if q[nk] is not None and not isinstance(q[nk], str):
+                raise PrivacyLeakError(f"每日一句 {nk} 类型不合法")
+        if not isinstance(q["date"], str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", q["date"]):
+            raise PrivacyLeakError("每日一句 date 必须是 YYYY-MM-DD")
+        if q["bookUrl"] is not None and (not isinstance(q["bookUrl"], str) or not q["bookUrl"].startswith("https://weread.qq.com/")):
+            raise PrivacyLeakError("每日一句 bookUrl 只允许微信读书官方 https 链接")
+
 
 def verify_provenance(dataset: dict, src, finish_overrides: dict[str, str] | None = None) -> None:
     """第一层防线：数据血缘校验（零误判、零漏判）。
 
-    验证每个输出字符串字段都严格等于其允许的公开来源字段清洗后的值，
-    从机制上证明没有任何字符来自 myReviews / highlights / summary / notes。
-    即使某人手工往输出里塞了私密文本，只要不等于公开来源字段，立刻拦截。
-    读完日期 finishDate 只允许等于源库 finishTime 的东八区日期，或校正表里的手动校正值。
+    - 书目字段：每个输出字符串字段严格等于公开来源字段（info/shelf）清洗后的值，绝不来自想法或划线；
+    - 每日一句 dailyQuotes：必须与 build_public_daily_quotes(src) 重新计算的公开候选池逐条完全相等。
+      该函数只接受「所有人可见」且书籍当前显式非私密的 type=1 划线想法，精确相等从机制上证明
+      没有任何字符来自私密/受限想法、纯划线书签 markText、summary 或 notes，且任何手工篡改都会失败。
+    - 读完日期 finishDate 只允许等于源库 finishTime 的东八区日期，或校正表里的手动校正值。
     """
     finish_overrides = finish_overrides or {}
     shelf_map = {
@@ -867,6 +1117,11 @@ def verify_provenance(dataset: dict, src, finish_overrides: dict[str, str] | Non
                     "与公开来源字段不一致（可能被注入了非公开文本），已拒绝写入。"
                 )
 
+    # 每日一句：与按公开规则重算的候选池做精确相等比对（任何多字、少字、调序、夹带都会失败）
+    expected_quotes = build_public_daily_quotes(src)
+    if dataset.get("dailyQuotes") != expected_quotes:
+        raise PrivacyLeakError("血缘自检拦截：dailyQuotes 与源库公开候选池不完全一致（可能混入非公开内容或被篡改），已拒绝写入。")
+
 
 def assert_no_leaks(dataset: dict, readme_text: str, canaries: dict) -> None:
     """第二层防线：无歧义秘密标识与私密书架零容忍扫描 + 字段名黑名单。"""
@@ -889,7 +1144,7 @@ def assert_no_leaks(dataset: dict, readme_text: str, canaries: dict) -> None:
 
     forbidden_key_re = re.compile(
         r'"(review|reviews|myReviews|myRating|highlights?|markText|abstract|summary|noteCount|'
-        r'bookmarkCount|reviewCount|userVid|signature|vDesc|avatar|secret|content)"\s*:'
+        r'bookmarkCount|reviewCount|userVid|signature|vDesc|avatar|secret|content|htmlContent|reviewId|bookmarkId)"\s*:'
     )
     if forbidden_key_re.search(payload_json):
         raise PrivacyLeakError("泄露自检拦截：JSON 中出现被禁用的敏感字段名，已拒绝写入。")
@@ -900,7 +1155,7 @@ def combined_compact_text(s: str) -> str:
 
 
 # ---------------------------------------------------------------------------
-# 公开 README（不再有书评/想法，主入口指向网站）
+# 公开 README（不列私密书评/笔记，主入口指向网站）
 # ---------------------------------------------------------------------------
 def _fmt_hours(seconds: int) -> str:
     h = seconds / 3600.0
@@ -935,7 +1190,8 @@ def render_readme(dataset: dict, site_url: str = DEFAULT_SITE_URL) -> str:
         "",
         f"- 主页只收录已读完、正在读或读了大半（进度 ≥ {PUBLIC_SHELF_MIN_PROGRESS}%）的书；仅加书架而未深入阅读的闲置书不展示。",
         "- 网站展示公开书目信息（封面、书名、作者、分类、出版社公开简介、微信读书公开推荐值）与阅读进度，支持按状态、分类筛选与搜索。",
-        "- 不展示个人书评、想法、划线、笔记或个人评分；微信读书里标记为「私密书架」的书已整本剔除。",
+        "- 「每日一句」每天按东八区日期轮换展示一条公开划线或想法并标注书名、作者、章节与日期出处：只选自微信读书「公开 · 所有人可见」的划线想法（非私密书架电子书）及其一同公开的划线原文。",
+        "- 仅自己可见、仅互相关注可见、屏蔽好友、仅本书可见的内容，以及纯个人划线书签、书评评分、笔记均不展示；微信读书里标记为「私密书架」的书已整本剔除（含其全部想法）。",
         "",
         "---",
         "",
@@ -999,7 +1255,8 @@ def run(source_dir: Path, repo_root: Path, *, offline=False, refresh_covers=Fals
     applied_overrides = sum(1 for b in dataset["books"] if b["id"] in finish_overrides)
     if finish_overrides:
         print(f"[OK] 读完日期手动校正：{applied_overrides}/{len(finish_overrides)} 条生效（仅覆盖 finishDate 与排序）")
-    print(f"[OK] 隐私自检通过：想法/书评/划线/笔记/私密评分/userVid/私密书名 零泄露")
+    print(f"[OK] 每日一句：公开轮换池 {len(dataset['dailyQuotes'])} 条（划线 {sum(1 for q in dataset['dailyQuotes'] if q['kind'] == '划线')} / 想法 {sum(1 for q in dataset['dailyQuotes'] if q['kind'] == '想法')}）")
+    print("[OK] 隐私自检通过：每日一句仅限精确匹配的公开池；私密/受限想法、纯划线书签、笔记、私密评分、userVid、私密书名零泄露")
     print(f"[OK] 已写入：{json_path.relative_to(repo_root)}、README.md")
     return dataset
 

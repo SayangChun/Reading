@@ -1,5 +1,7 @@
 /**
- * 渲染层：只把公开脱敏数据变成 DOM。这里没有任何书评 / 想法 / 划线展示逻辑。
+ * 渲染层：只把公开脱敏数据变成 DOM。
+ * 「每日一句」渲染的是后端三道自检通过的 dailyQuotes（仅所有人可见的公开想法与关联划线），
+ * 所有文本一律经 esc() 转义后插入，绝不注入 HTML。
  */
 
 import { categoriesOf } from './store.js';
@@ -313,6 +315,51 @@ export function renderFooterMeta(el, meta, generatedAt) {
   el.textContent = `备份于 ${meta.backupAt || '未知'} · 快照生成 ${generatedAt || '未知'}`;
 }
 
+/* ---------- 每日一句（仅公开池） ---------- */
+export function renderDailyQuote(sectionEl, cardEl, pick, books = []) {
+  if (!sectionEl || !cardEl) return;
+  if (!pick || !pick.quote) {
+    sectionEl.hidden = true;
+    cardEl.innerHTML = '';
+    return;
+  }
+  const q = pick.quote;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(pick.dateIso || ''));
+  const todayLabel = m ? `${Number(m[2])}月${Number(m[3])}日` : '';
+
+  const passageHtml = (q.kind === '想法' && q.passage)
+    ? `<div class="daily-passage"><span class="daily-passage-tag">划线原文</span><p>${esc(q.passage)}</p></div>`
+    : '';
+
+  const subParts = [];
+  if (q.chapter) subParts.push(esc(q.chapter));
+  if (q.date) subParts.push(`写于 ${esc(q.date)}`);
+
+  const bookInShelf = (books || []).find((b) => String(b.id) === String(q.bookId));
+  let actionHtml = '';
+  if (bookInShelf) {
+    actionHtml = `<button type="button" class="daily-book-link" data-open-book="${esc(bookInShelf.id)}">查看这本书 ›</button>`;
+  } else if (/^https:\/\/weread\.qq\.com\//i.test(String(q.bookUrl || ''))) {
+    actionHtml = `<a class="daily-book-link" href="${esc(q.bookUrl)}" target="_blank" rel="noopener noreferrer">微信读书 ↗</a>`;
+  }
+
+  cardEl.innerHTML = `
+    <div class="daily-card-top">
+      <span class="daily-kind">${esc(q.kind)}</span>
+      ${todayLabel ? `<time class="daily-date" datetime="${esc(pick.dateIso)}">今日 · ${esc(todayLabel)}</time>` : ''}
+    </div>
+    <blockquote class="daily-text">${esc(q.text)}</blockquote>
+    ${passageHtml}
+    <div class="daily-source">
+      <div class="daily-source-info">
+        <div class="daily-source-main">—— 《${esc(q.bookTitle)}》${q.author ? `<span class="daily-author">${esc(q.author)}</span>` : ''}</div>
+        ${subParts.length ? `<div class="daily-source-sub">${subParts.join(' · ')}</div>` : ''}
+      </div>
+      ${actionHtml}
+    </div>`;
+  sectionEl.hidden = false;
+}
+
 /* ---------- drawer ---------- */
 export function renderDrawer(el, book) {
   const url = coverSrc(book);
@@ -372,7 +419,7 @@ export function renderDrawer(el, book) {
       <div class="detail-links">
         ${book.url ? `<a class="primary-link" href="${esc(book.url)}" target="_blank" rel="noopener noreferrer">在微信读书中查看 ↗</a>` : ''}
       </div>
-      <p class="drawer-privacy-note">个人书评、想法、划线与笔记不会在此展示。</p>
+      <p class="drawer-privacy-note">书籍详情仅展示公开书目信息；「每日一句」卡片仅选自微信读书所有人可见的公开内容。</p>
     </div>`;
 }
 

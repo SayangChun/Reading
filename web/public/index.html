@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="读书无禁区 —— Chunyang 的公开书架与阅读轨迹：公开书籍信息、阅读进度与聚合统计，不包含个人书评、想法、划线或笔记。">
+  <meta name="description" content="读书无禁区 —— Chunyang 的公开书架与阅读轨迹：公开书籍信息、阅读进度、聚合统计，以及每日一句（仅取自微信读书所有人可见的公开想法与划线原文）。">
   <meta name="theme-color" content="#f4f5f7">
   <meta name="color-scheme" content="light dark">
   <title>读书无禁区</title>
@@ -22,7 +22,7 @@
     })();
   </script>
   <link rel="icon" type="image/svg+xml" href="./assets/logo.svg">
-  <link rel="stylesheet" href="./styles.css?v=20261231">
+  <link rel="stylesheet" href="./styles.css?v=20261231b">
   <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
 </head>
 <body>
@@ -37,6 +37,7 @@
       <div class="topbar-right">
         <nav class="topnav" aria-label="页面导航">
           <a href="#shelf">书架</a>
+          <a href="#daily">每日一句</a>
           <a href="#overview">阅读概览</a>
           <a href="https://sayangchun.github.io/" target="_blank" rel="noopener noreferrer" class="ext-link">博客首页<span aria-hidden="true">↗</span></a>
           <a href="https://github.com/SayangChun/Reading" target="_blank" rel="noopener noreferrer" class="ext-link">GitHub<span aria-hidden="true">↗</span></a>
@@ -119,6 +120,17 @@
       </main>
     </section>
 
+    <section class="daily-section" id="daily" aria-label="每日一句" hidden>
+      <div class="section-head daily-head">
+        <div class="shelf-title-line daily-title-line">
+          <h2>每日一句</h2>
+          <span class="section-note daily-note">仅取自微信读书「所有人可见」的公开想法与划线原文</span>
+        </div>
+        <button type="button" class="daily-shuffle" id="dailyShuffle" title="临时换一条看看；明天仍按日期自动更新">换一句</button>
+      </div>
+      <div class="daily-card" id="dailyCard" aria-live="polite"></div>
+    </section>
+
     <section class="overview-section" id="overview" aria-label="阅读概览">
       <div class="section-head">
         <div class="shelf-title-line overview-title-line">
@@ -178,7 +190,7 @@
 
     <footer class="footer">
       <div class="footer-privacy">
-        <p>本页仅展示公开书籍信息与聚合阅读统计，不含个人书评、想法、划线或笔记；微信读书「私密书架」中的书籍已自动隐藏。</p>
+        <p>本页展示公开书籍信息、聚合阅读统计与「每日一句」；「每日一句」仅取自微信读书所有人可见的公开想法及其划线原文（并标注出处），私密或受限可见范围的内容、纯个人划线书签与笔记均不展示。</p>
         <p>主页只收录已读完、正在读或读了大半（进度 ≥ 50%）的书；状态按书架分组与近期阅读情况综合判定，累计时长与热力图按微信读书全量口径统计。</p>
       </div>
       <div class="footer-meta">
@@ -195,6 +207,6 @@
   <aside id="drawer" class="drawer" role="dialog" aria-modal="true" aria-label="书籍详情" hidden></aside>
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script type="module" src="./js/app.js?v=20261231"></script>
+  <script type="module" src="./js/app.js?v=20261231b"></script>
 </body>
 </html>

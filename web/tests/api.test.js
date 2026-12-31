@@ -14,6 +14,10 @@ const ALLOWED_BOOK_KEYS = new Set([
   'intro', 'url', 'onShelf',
 ]);
 
+const ALLOWED_QUOTE_KEYS = new Set([
+  'id', 'kind', 'text', 'passage', 'bookId', 'bookTitle', 'author', 'chapter', 'date', 'bookUrl',
+]);
+
 let server;
 let base;
 
@@ -53,6 +57,21 @@ test('API 输出严格符合公开字段白名单，不含书评/想法/私密�
     assert.ok(!('review' in b) && !('hasReview' in b) && !('myRating' in b));
   }
   assert.equal(ds.stats.idle, 0);
+
+  // 每日一句：只含公开池白名单字段，不泄露 reviewId / userVid / 纯划线字段名
+  assert.ok(Array.isArray(ds.dailyQuotes), '缺少 dailyQuotes 数组');
+  assert.ok(ds.dailyQuotes.length > 0, '公开每日一句池不应为空');
+  assert.ok(!raw.includes('"reviewId"') && !raw.includes('"userVid"') && !raw.includes('"markText"'));
+  for (const q of ds.dailyQuotes) {
+    assert.deepEqual(new Set(Object.keys(q)), ALLOWED_QUOTE_KEYS);
+    assert.ok(['划线', '想法'].includes(q.kind));
+    assert.equal(typeof q.text, 'string');
+    assert.ok(q.text.length > 0 && q.text.length <= 600);
+    assert.ok(q.passage === null || (typeof q.passage === 'string' && q.passage.length > 0));
+    assert.equal(typeof q.bookTitle, 'string');
+    assert.ok(q.bookTitle.length > 0);
+    assert.ok(q.bookUrl === null || q.bookUrl.startsWith('https://weread.qq.com/'));
+  }
 
   // 统计自洽
   assert.equal(ds.stats.total, ds.books.length);

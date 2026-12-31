@@ -5,7 +5,7 @@
 - **唯一数据源**：`SayangChun/weread_backup`（**私有**，存了微信读书全部划线、想法、笔记）。
   不再从 `yuedujilu_backup` 或任何其他渠道（含 Google Books API、`BOOK.db`）取数据。
 - **主展示入口是在线网站**，README 只是指向网站的简介和聚合阅读概览（不罗列具体书目），**不再有书评区**。
-- **隐私红线**：网站上不出现个人书评 / 想法 / 划线 / 笔记 / 个人评分 / 签名头像 / 私密书架书籍。
+- **隐私红线**：网站上不出现私密或受限可见范围（仅自己 / 仅互相关注 / 屏蔽好友 / 仅本书可见）的想法与书评、纯个人划线书签（`markText`）、笔记、个人评分、签名头像、私密书架书籍。唯一例外是用户于 2026-12-31 明确要求的「**每日一句**」：只展示微信读书「**公开 · 所有人可见**」的划线想法及其一同公开的划线原文，并标注书名、作者、章节、日期出处。
 
 ---
 
@@ -30,7 +30,7 @@ Reading/
     └── public/                    # 前端 + 静态可托管产物（可直接静态部署）
         ├── index.html
         ├── styles.css
-        ├── js/                    # api.js / store.js / render.js / theme.js / app.js
+        ├── js/                    # api.js / store.js / render.js / theme.js / daily.js / app.js
         ├── covers/                # 封面图片（文件名 = 书籍 bookId，不含任何文本）
         └── data/books.json        # 脱敏公开快照（唯一的网站数据源）
 ```
@@ -40,19 +40,29 @@ Reading/
 ## 隐私边界：展示什么、绝不展示什么
 
 **绝不展示（硬编码过滤，无开关）**
-- `myReviews` 全部内容（个人想法、点评、书评、`abstract`、`htmlContent`、`title`）；
-- `highlights.markText` 划线原文、书签、`data/notes/*.md` 笔记文件（根本不读）；
+- 受限可见范围的 `myReviews`：任何 `isPrivate != 0`（私密·仅自己可见，`flag=8`）、`friendship != 0`（关注·仅互相关注可见）、`notVisibleToFriends != 0`（屏蔽好友·仅未关注你的人可见）、`onlyVisibleOneBook != 0`（仅本书可见，`flag=1073741824`）、`flag != 0` 或 `atUserVids` 非空的想法/书评；`htmlContent`、`title`、`star` 永不输出；
+- `highlights.markText` 纯个人划线书签原文（接口本身无公开标记，绝不输出）、书签、`data/notes/*.md` 笔记文件（根本不读）；
+- `review_details/` 里除 5 个数值可见性标记之外的任何内容（详情正文、评论、点赞、作者资料都不读）；
+- `popularHighlights`（`/book/bestbookmarks`）：其 `userVid` 是「代表用户」（实测命中的划线 `userVid` 均非本人），不能当作本人的公开划线，不使用；
 - 个人评分 `newRatingDetail.myRating`（`good/fair/poor`）；
-- 个人身份与资料：`userVid`、`reviewId`、微信昵称、头像、签名 `signature / vDesc`；
+- 个人身份与资料：`userVid`、`reviewId`（含 `userVid` 前缀，绝不输出）、`bookmarkId`、微信昵称、头像、签名 `signature / vDesc`；
 - `progress.book.summary`（当前阅读位置的上下文摘录）；
-- 微信读书「私密书架」标记 `secret == 1` 的书（整本剔除，连统计计数和封面都不进）；
-- 自定义书架分组名（仅在本地用于推导粗状态，组名绝不写出）、笔记/书签条数、`preferBooks` 的「笔记最多/思考最多」标签、分时段作息分布 `preferTime`。
+- 微信读书「私密书架」标记 `secret == 1` 的书（整本剔除，连统计计数、封面和每日一句出处都不进）。
 
 **会展示（公开或纯量化信息）**
 - 公开书目信息：书名、作者、译者、出版社、出版时间、ISBN、分类、封面、**出版社官方简介 `info.intro`**（页面上明确标注「出版社公开简介」）；
 - 微信读书**社区公开推荐值**（`newRating / 10` 百分比、`newRatingDetail.title` 标签、社区点评人数），不是个人评分；
 - 公开主页收录书的阅读状态（已读完 / 在读）、进度百分比、单本阅读时长、读完日期、最近阅读日期（「闲置」书不进入公开快照与封面）；
-- 聚合统计：累计阅读时长、阅读天数、年度每日阅读热力图、月度阅读时长、一级分类阅读时长分布。
+- 聚合统计：累计阅读时长、阅读天数、年度每日阅读热力图、月度阅读时长、一级分类阅读时长分布；
+- **每日一句 `dailyQuotes`（2026-12-31 起）**：严格满足下列全部条件的 `type == 1`（划线想法）：
+  1. 书籍当前在 `shelf.json` 中**显式 `secret == 0`** 且不在 `secret_ids` 中；`bookId` 为纯数字正规电子书（排除 `CB_` 导入文件与 `MP_` 公众号）。已移出当前书架的书因无法确认当前 `secret` 状态而不取（哪怕在公开主页的书架卡片里也不作为每日一句来源）；
+  2. 想法的 `flag == 0` 且 `isPrivate` / `friendship` / `notVisibleToFriends` / `onlyVisibleOneBook` 全部为 0 或缺省（proto 默认 0），`atUserVids` 为空；
+  3. 若 `review_details` 有该 `reviewId`，详情中的这 5 个数值标记也必须全为 0（防列表与详情不一致）；
+  4. 产物字段固定为 `id`（`q001` 顺序编号）/ `kind`（`划线` 或 `想法`）/ `text` / `passage` / `bookId` / `bookTitle` / `author` / `chapter` / `date` / `bookUrl`：`划线` 的 `text` 取该公开想法的 `abstract`（发表公开想法时一同公开的划线原文）；`想法` 的 `text` 取 `content`、`passage` 取同一公开想法的 `abstract`。
+- **前端每日抽取与自动纳入新内容**（`web/public/js/daily.js`）：
+  - 候选池随每次数据同步从最新备份全量重建，**没有任何写死的句子**；之后在微信读书新增的想法/关联划线，只要是「公开 · 所有人可见」，备份同步进 `weread_backup` 后就会被云端 `sync.yml` 自动构建进 `dailyQuotes` 参与抽取；
+  - 抽取采用「东八区日历日哈希 + 从锚点递推去重」的确定性随机：同一东八区一天内刷新不变、相邻两天绝不重复，且候选池条数或内容变化后新条目**立即按概率被抽中**（不会因取模位移跳过新条目）；
+  - 页面上「换一句」按钮只在当前页面会话内顺延预览，刷新页面回到当日默认结果；跨东八区零点页面会自动切换新一天的条目。
 
 **状态判定口径**（优先看用户在微信读书里建的书架分组名，未分组再辅助看活跃度）：
 1. **书架分组名优先**（读 `shelf.json` 的 `archive` 分组，组名本身不公开）：
@@ -74,8 +84,8 @@ Reading/
 > 少数已读完但已移出书架、且备份里只有 ID 没有书名详情的记录，不会单独出卡片；README 会注明官方读完口径与可展示数的差异。
 
 **三道保险**
-1. `ALLOWED_BOOK_KEYS` 白名单序列化 + 字段名黑名单（`review` / `highlights` / `myRating` / `summary` 等键名出现即报错）；
-2. **数据血缘校验 `verify_provenance`**：输出的每个文本字段必须与源文件 `info`/`shelf` 公开字段的清洗结果完全一致，从机制上杜绝手工注入或串字段；
+1. `ALLOWED_BOOK_KEYS` 与 `ALLOWED_DAILY_QUOTE_KEYS` 精确白名单序列化 + 字段名黑名单（`review` / `reviewId` / `highlights` / `markText` / `abstract` / `content` / `myRating` / `summary` 等键名出现即报错）；`publish_to_blog.py` 在复制进博客仓库前再做一次同样的白名单检查；
+2. **数据血缘校验 `verify_provenance`**：书目文本字段必须与源文件 `info`/`shelf` 公开字段的清洗结果完全一致；`dailyQuotes` 必须与 `build_public_daily_quotes(src)` 按上述公开规则实时重算的候选池**逐条精确相等**，任何篡改、夹带或漏改都直接拒绝写盘；
 3. **秘密子串扫描 `assert_no_leaks`**：`userVid`、`reviewId`、个人签名、私密书架书名与 ID 在最终 JSON 与 README 中出现任何一个字串，立即抛错，**先自检、后写盘**，且报错信息不打印私密原文。
 
 ---

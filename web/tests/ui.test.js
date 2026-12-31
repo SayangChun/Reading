@@ -8,10 +8,12 @@ const path = require('node:path');
 const pubDir = path.join(__dirname, '..', 'public');
 let R;
 let T;
+let D;
 
 test.before(async () => {
   R = await import('../public/js/render.js');
   T = await import('../public/js/theme.js');
+  D = await import('../public/js/daily.js');
 });
 
 test('todayIsoCn 按东八区切日，不受浏览器本地时区影响', () => {
@@ -163,4 +165,109 @@ test('品牌 Logo 使用彩色独角兽、书与地球，并覆盖页头、图�
   assert.ok(logo.includes('#f6a8c9'));
   assert.ok(logo.includes('#80d8e8'));
   assert.ok(logo.includes('#ffd166'));
+});
+
+/* ---------- 每日一句：确定性随机、日更、新条目自动入池、HTML 转义 ---------- */
+function makeQuotes(n, tag = '') {
+  return Array.from({ length: n }, (_, i) => ({
+    id: `q${String(i + 1).padStart(3, '0')}`,
+    kind: i % 2 === 0 ? '划线' : '想法',
+    text: `${tag}第${i + 1}句原文内容`,
+    passage: i % 2 === 1 ? `${tag}第${i + 1}句的划线原文` : null,
+    bookId: String(3300047367 + (i % 4)),
+    bookTitle: `测试书名${i % 4}`,
+    author: `作者${i % 4}`,
+    chapter: `第${i + 1}章`,
+    date: '2025-07-11',
+    bookUrl: `https://weread.qq.com/book-detail?type=1&v=${3300047367 + (i % 4)}`,
+  }));
+}
+
+test('每日一句按东八区日期抽取：同天不变、不与昨天重复、覆盖整个池', () => {
+  const quotes = makeQuotes(30);
+  // 北京时间 2026-12-31 00:00:00 与 23:59:59
+  const startOfDay = Date.UTC(2026, 11, 30, 16, 0, 0);
+  const endOfDay = Date.UTC(2026, 11, 31, 15, 59, 59);
+  const a = D.selectDailyQuote(quotes, { nowMs: startOfDay });
+  const b = D.selectDailyQuote(quotes, { nowMs: endOfDay });
+  assert.equal(a.dateIso, '2026-12-31');
+  assert.equal(a.index, b.index);
+  assert.equal(a.quote.id, b.quote.id);
+
+  let prevIdx = -1;
+  const seen = new Set();
+  for (let day = 0; day < 120; day += 1) {
+    const nowMs = startOfDay + day * 86400000;
+    const pick = D.selectDailyQuote(quotes, { nowMs });
+    assert.ok(pick && pick.index >= 0 && pick.index < 30);
+    assert.notEqual(pick.index, prevIdx, `第 ${day} 天不应与前一天重复`);
+    prevIdx = pick.index;
+    seen.add(pick.index);
+  }
+  assert.equal(seen.size, 30, '120 天内应覆盖全部 30 条候选');
+});
+
+test('之后新增公开想法/划线进入候选池后，会立即参与随机抽取', () => {
+  const base = makeQuotes(30, '旧-');
+  const enlarged = [...base, ...makeQuotes(8, '新').map((q, i) => ({ ...q, id: `new${i}` }))];
+  const start = Date.UTC(2027, 0, 1, 4, 0, 0);
+  const seen = new Set();
+  for (let day = 0; day < 300; day += 1) {
+    const pick = D.selectDailyQuote(enlarged, { nowMs: start + day * 86400000 });
+    assert.ok(pick.total === 38 && pick.index >= 0 && pick.index < 38);
+    seen.add(pick.index);
+  }
+  const newHitCount = [...seen].filter((i) => i >= 30).length;
+  assert.ok(newHitCount >= 4, `新增的 8 条候选应被随机抽到（300 天实际抽到其中 ${newHitCount} 个不同位置）`);
+  assert.ok(seen.size >= 32, `扩充后的池子应被充分覆盖（实际覆盖 ${seen.size}/38）`);
+});
+
+test('每日一句空池、非法条目兜底与「换一句」偏移', () => {
+  assert.equal(D.selectDailyQuote([]), null);
+  assert.equal(D.selectDailyQuote(null), null);
+  assert.equal(D.selectDailyQuote([{ kind: '想法', text: '' }, { kind: '私密', text: 'x' }]), null);
+
+  const quotes = makeQuotes(10);
+  const nowMs = Date.UTC(2026, 11, 31, 4, 0, 0);
+  const base = D.selectDailyQuote(quotes, { nowMs });
+  const plus1 = D.selectDailyQuote(quotes, { nowMs, offset: 1 });
+  const minus1 = D.selectDailyQuote(quotes, { nowMs, offset: -1 });
+  assert.equal(plus1.index, (base.index + 1) % 10);
+  assert.equal(minus1.index, (base.index - 1 + 10) % 10);
+});
+
+test('renderDailyQuote 对想法/划线出处正确渲染并彻底转义 HTML 与非法链接', () => {
+  const sectionEl = { hidden: true };
+  const cardEl = { innerHTML: '' };
+
+  R.renderDailyQuote(sectionEl, cardEl, null, []);
+  assert.equal(sectionEl.hidden, true);
+  assert.equal(cardEl.innerHTML, '');
+
+  const evilQuote = {
+    id: 'q001', kind: '想法',
+    text: '<script>alert(1)</script>\n第二行想法',
+    passage: '原文里的 <b>标签</b> 也应转义',
+    bookId: '3300047367', bookTitle: '雪国 <img src=x>',
+    author: '川端康成', chapter: '第一章', date: '2025-07-11',
+    bookUrl: 'javascript:alert(1)',
+  };
+  R.renderDailyQuote(sectionEl, cardEl, { quote: evilQuote, dateIso: '2026-12-31' }, [{ id: '3300047367' }]);
+  assert.equal(sectionEl.hidden, false);
+  assert.ok(!cardEl.innerHTML.includes('<script>') && !cardEl.innerHTML.includes('<img'));
+  assert.ok(cardEl.innerHTML.includes('&lt;script&gt;'));
+  assert.ok(cardEl.innerHTML.includes('&lt;b&gt;'));
+  assert.ok(!cardEl.innerHTML.includes('javascript:'));
+  assert.ok(cardEl.innerHTML.includes('data-open-book="3300047367"'));
+  assert.ok(cardEl.innerHTML.includes('划线原文'));
+  assert.ok(cardEl.innerHTML.includes('今日 · 12月31日'));
+
+  const hlQuote = { ...evilQuote, id: 'q002', kind: '划线', text: '纯划线展示', passage: null, bookId: '999', bookUrl: 'https://weread.qq.com/book-detail?type=1&v=999' };
+  R.renderDailyQuote(sectionEl, cardEl, { quote: hlQuote, dateIso: '2026-12-31' }, []);
+  assert.ok(cardEl.innerHTML.includes('纯划线展示'));
+  assert.ok(!cardEl.innerHTML.includes('daily-passage-tag'), '划线类不重复显示原文块');
+  assert.ok(cardEl.innerHTML.includes('href="https://weread.qq.com/book-detail?type=1&amp;v=999"'));
+
+  const html = fs.readFileSync(path.join(pubDir, 'index.html'), 'utf8');
+  assert.ok(html.includes('id="daily"') && html.includes('id="dailyCard"') && html.includes('id="dailyShuffle"'));
 });
