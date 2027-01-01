@@ -1,28 +1,28 @@
 {
   "schema": 2,
-  "generatedAt": "2027-01-01 07:45:21+08:00",
+  "generatedAt": "2027-01-02 07:53:05+08:00",
   "meta": {
     "sourceName": "SayangChun/weread_backup",
-    "backupAt": "2027-01-01 07:45",
+    "backupAt": "2027-01-02 07:52",
     "skillVersion": "1.0.7",
     "publicRepo": "https://github.com/SayangChun/Reading",
     "timezone": "Asia/Shanghai (UTC+8)",
     "privacyNote": "展示公开书目信息、聚合阅读统计，以及每日一句（仅选自微信读书「公开·所有人可见」想法及其关联划线原文）；私密或受限范围想法、纯个人划线书签、笔记、个人评分与私密书架书籍均不包含。"
   },
   "overview": {
-    "totalReadSeconds": 118009,
-    "readDays": 72,
+    "totalReadSeconds": 118993,
+    "readDays": 74,
     "registDate": "2020-03-10",
     "officialFinishedCount": 8,
-    "officialReadCount": 39
+    "officialReadCount": 40
   },
   "stats": {
-    "total": 12,
+    "total": 13,
     "finished": 8,
-    "reading": 4,
+    "reading": 5,
     "idle": 0,
-    "onShelf": 4,
-    "coverCount": 12
+    "onShelf": 5,
+    "coverCount": 13
   },
   "categoryStats": [
     {
@@ -52,11 +52,30 @@
     },
     {
       "name": "社会文化",
-      "readingSeconds": 2931,
-      "bookCount": 2
+      "readingSeconds": 2967,
+      "bookCount": 3
     }
   ],
   "years": [
+    {
+      "year": 2027,
+      "seconds": 984,
+      "days": 2,
+      "monthlySeconds": [
+        984,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
     {
       "year": 2026,
       "seconds": 117996,
@@ -116,6 +135,10 @@
     }
   ],
   "heatmaps": {
+    "2027": {
+      "2027-01-01": 507,
+      "2027-01-02": 477
+    },
     "2026": {
       "2026-04-08": 37,
       "2026-09-05": 37,
@@ -207,6 +230,30 @@
   },
   "books": [
     {
+      "id": "695126",
+      "title": "最好的告别：衰老的真相，医学的边界",
+      "author": "[美]阿图·葛文德",
+      "translator": "彭小华",
+      "publisher": "浙江人民出版社",
+      "publishDate": "2015-08-01",
+      "isbn": "9787213067792",
+      "category": "社会文化",
+      "categoryFull": "社会文化-社科",
+      "cover": "https://cdn.weread.qq.com/weread/cover/55/YueWen_695126/t6_YueWen_695126.jpg",
+      "coverLocal": "covers/695126.jpg",
+      "recommend": 87.1,
+      "recommendTitle": "好评如潮",
+      "recommendCount": 24908,
+      "status": "在读",
+      "progress": 0,
+      "readingSeconds": 481,
+      "finishDate": null,
+      "lastReadDate": "2027-01-02",
+      "intro": "人终有一死，如何向死而生\n关于衰老与死亡，你必须知道的常识。\n当独立、自助的生活不能再维持时，我们该怎么办?在生命临近终点的时刻，我们该和医生谈些什么?应该如何优雅地跨越生命的终点?对于这些问题，大多数人缺少清晰的观念，而只是把命运交由医学、技术和陌生人来掌控。影响世界的医生阿图·葛文德结合其多年的外科医生经验与流畅的文笔，讲述了一个个伤感而发人深省的故事，对在21世纪变老意味着什么进行了清醒、深入的探索。本书富有洞见、感人至深，并为我们提供了实用的路线图，告诉我们为了使生命晚年的岁月有意义，我们可以做什么、应该做什么。\n作者选择了常人往往不愿面对的话题--衰老与死亡，梳理了美国社会养老的方方面面和发展历程，以及医学界对未期病人的不当处置。书中不只讲述了死亡和医药的局限，也揭示了如何自主、快乐、拥有尊严地活到生命的终点。书中对“善终服务”“辅助生活”“生前预嘱\"等一系列作者推崇的理念，都穿播在故事中作出了详尽的说明，相信会给老龄化日益加剧的中国社会以启迪。",
+      "url": "https://weread.qq.com/book-detail?type=1&v=088328d05a9b5608888931f",
+      "onShelf": true
+    },
+    {
       "id": "3300047367",
       "title": "雪国",
       "author": "[日]川端康成",
@@ -218,9 +265,9 @@
       "categoryFull": "文学-外国文学",
       "cover": "https://cdn.weread.qq.com/weread/cover/73/cpplatform_2u94arubg512sjvwkr4ef5/t6_cpplatform_2u94arubg512sjvwkr4ef51675254765.jpg",
       "coverLocal": "covers/3300047367.jpg",
-      "recommend": 70.6,
+      "recommend": 70.9,
       "recommendTitle": "值得一读",
-      "recommendCount": 3139,
+      "recommendCount": 3142,
       "status": "在读",
       "progress": 60,
       "readingSeconds": 16447,
@@ -244,7 +291,7 @@
       "coverLocal": "covers/3300057736.jpg",
       "recommend": 79.5,
       "recommendTitle": "值得一读",
-      "recommendCount": 734,
+      "recommendCount": 735,
       "status": "在读",
       "progress": 0,
       "readingSeconds": 433,
@@ -314,9 +361,9 @@
       "categoryFull": "个人成长-人生哲学",
       "cover": "https://wfqqreader-1252317822.image.myqcloud.com/cover/404/41355404/t6_41355404.jpg",
       "coverLocal": "covers/41355404.jpg",
-      "recommend": 75.2,
+      "recommend": 75.1,
       "recommendTitle": "值得一读",
-      "recommendCount": 1672,
+      "recommendCount": 1673,
       "status": "已读完",
       "progress": 99,
       "readingSeconds": 41190,
@@ -388,7 +435,7 @@
       "coverLocal": "covers/3300193158.jpg",
       "recommend": 86.6,
       "recommendTitle": "好评如潮",
-      "recommendCount": 2167,
+      "recommendCount": 2168,
       "status": "已读完",
       "progress": 97,
       "readingSeconds": 7005,
@@ -436,7 +483,7 @@
       "coverLocal": "covers/3300227059.jpg",
       "recommend": 82.0,
       "recommendTitle": "脍炙人口",
-      "recommendCount": 554,
+      "recommendCount": 556,
       "status": "已读完",
       "progress": 81,
       "readingSeconds": 1493,
@@ -460,7 +507,7 @@
       "coverLocal": "covers/25469764.jpg",
       "recommend": 76.6,
       "recommendTitle": "值得一读",
-      "recommendCount": 23106,
+      "recommendCount": 23107,
       "status": "已读完",
       "progress": 0,
       "readingSeconds": 0,
@@ -484,7 +531,7 @@
       "coverLocal": "covers/24965201.jpg",
       "recommend": 92.9,
       "recommendTitle": "神作",
-      "recommendCount": 134118,
+      "recommendCount": 134133,
       "status": "已读完",
       "progress": 0,
       "readingSeconds": 0,
